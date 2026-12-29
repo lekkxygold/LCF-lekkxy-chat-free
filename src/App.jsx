@@ -19,7 +19,6 @@ import {
   FiBell,
   FiUserPlus,
   FiMessageCircle,
-  FiRefreshCw,
   FiDownload,
   FiMic,
   FiSquare,
@@ -36,13 +35,17 @@ import {
   FiArrowLeft
 } from 'react-icons/fi';
 
+const CLOUDINARY_CLOUD_NAME = 'xis4bzwm';
+const CLOUDINARY_UPLOAD_PRESET = 'lcf_hub_unsigned';
+
 export default function App() {
   const [session, setSession] = useState(null);
   const [activeTab, setActiveTab] = useState('home');
   const [loading, setLoading] = useState(true);
 
-  // Screen Width State
-  const [isMobile, setIsMobile] = useState(typeof window !== 'undefined' ? window.innerWidth < 768 : false);
+  const [isMobile, setIsMobile] = useState(
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false
+  );
 
   useEffect(() => {
     const handleResize = () => setIsMobile(window.innerWidth < 768);
@@ -50,7 +53,7 @@ export default function App() {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  // AUTO-REFRESH ON NEW DEPLOYMENT (FIXES CACHE / COOKIE CLEARING BUG)
+  // Auto-refresh on new deployment
   useEffect(() => {
     const checkVersion = async () => {
       try {
@@ -62,21 +65,21 @@ export default function App() {
         const storedVersion = localStorage.getItem('lcf_app_version');
         if (storedVersion && currentVersionTag && storedVersion !== currentVersionTag) {
           localStorage.setItem('lcf_app_version', currentVersionTag);
-          window.location.reload(true);
+          window.location.reload();
         } else if (currentVersionTag && !storedVersion) {
           localStorage.setItem('lcf_app_version', currentVersionTag);
         }
-      } catch (err) {
+      } catch {
         // Ignore network check errors
       }
     };
 
-    const interval = setInterval(checkVersion, 60000); // Check every 60s
+    const interval = setInterval(checkVersion, 60000);
     return () => clearInterval(interval);
   }, []);
 
-  // Auth State & Referral Param Capture
-  const [authMode, setAuthMode] = useState('login'); 
+  // Auth & Referral State
+  const [authMode, setAuthMode] = useState('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [username, setUsername] = useState('');
@@ -112,15 +115,14 @@ export default function App() {
   const [installPromptEvent, setInstallPromptEvent] = useState(null);
   const [showInstallModal, setShowInstallModal] = useState(false);
 
-  // User Profile & LCF Points Economy State
+  // User Profile & Points Economy State
   const [currentUser, setCurrentUser] = useState(null);
   const [viewingUserProfile, setViewingUserProfile] = useState(null);
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [editName, setEditName] = useState('');
   const [editBio, setEditBio] = useState('');
   const [savingProfile, setSavingProfile] = useState(false);
-  
-  // Points Economy
+
   const [lcfPoints, setLcfPoints] = useState(0);
   const [lastClaimDate, setLastClaimDate] = useState(null);
   const [copiedLink, setCopiedLink] = useState(false);
@@ -128,19 +130,17 @@ export default function App() {
   const [withdrawAmountPoints, setWithdrawAmountPoints] = useState(2000);
   const [payoutDetails, setPayoutDetails] = useState('');
 
-  // Registered Users Directory State
+  // Directory & Friends
   const [dbUsers, setDbUsers] = useState([]);
   const [userSearchQuery, setUserSearchQuery] = useState('');
-
-  // Friends & Connections State
   const [incomingRequests, setIncomingRequests] = useState([]);
   const [sentRequestMap, setSentRequestMap] = useState({});
   const [friendCount, setFriendCount] = useState(0);
 
-  // Posts & Comments State
+  // Posts & Comments
   const [posts, setPosts] = useState([]);
   const [newPostText, setNewPostText] = useState('');
-  const [newPostImageBase64, setNewPostImageBase64] = useState(null);
+  const [newPostImageUrl, setNewPostImageUrl] = useState('');
   const [openCommentsPostId, setOpenCommentsPostId] = useState(null);
   const [postCommentsMap, setPostCommentsMap] = useState({});
   const [commentInputMap, setCommentInputMap] = useState({});
@@ -148,11 +148,11 @@ export default function App() {
   const [activeReplyCommentId, setActiveReplyCommentId] = useState(null);
   const [likedPostsMap, setLikedPostsMap] = useState({});
 
-  // Notifications State
+  // Notifications
   const [notifications, setNotifications] = useState([]);
   const [showNotifications, setShowNotifications] = useState(false);
 
-  // Reels State & Sound / Reel Comments
+  // Reels
   const [reels, setReels] = useState([]);
   const [likedReelsMap, setLikedReelsMap] = useState({});
   const [mutedReelsMap, setMutedReelsMap] = useState({});
@@ -165,18 +165,18 @@ export default function App() {
 
   const [isCreatingReel, setIsCreatingReel] = useState(false);
   const [newReelTitle, setNewReelTitle] = useState('');
-  const [newReelMediaBase64, setNewReelMediaBase64] = useState(null);
+  const [newReelMediaUrl, setNewReelMediaUrl] = useState('');
   const [isReelVideoType, setIsReelVideoType] = useState(false);
 
-  // Messaging State & Unread Counts Map
+  // Messaging & Voice
   const [selectedChatUser, setSelectedChatUser] = useState(null);
   const [messages, setMessages] = useState([]);
   const [newMessage, setNewMessage] = useState('');
-  const [chatPhotoBase64, setChatPhotoBase64] = useState(null);
+  const [chatPhotoUrl, setChatPhotoUrl] = useState('');
   const [unreadCounts, setUnreadCounts] = useState({});
+  const [uploadingMedia, setUploadingMedia] = useState(false);
   const messagesEndRef = useRef(null);
 
-  // Voice Recording State
   const [isRecording, setIsRecording] = useState(false);
   const [audioBlobUrl, setAudioBlobUrl] = useState(null);
   const mediaRecorderRef = useRef(null);
@@ -193,22 +193,53 @@ export default function App() {
     return `${days}d ago`;
   };
 
-  useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session);
-      if (session) {
-        fetchUserProfile(session.user);
-      }
-      setLoading(false);
-    }).catch(err => {
-      console.log('Session fetch error:', err);
-      setLoading(false);
-    });
+  // Direct Cloudinary Upload (no Base64 in Supabase)
+  const uploadToCloudinary = async (file) => {
+    const isVideo = file.type.startsWith('video/');
+    const maxBytes = isVideo ? 25 * 1024 * 1024 : 10 * 1024 * 1024;
+    if (file.size > maxBytes) {
+      throw new Error(`File too large. Max size is ${isVideo ? '25MB' : '10MB'}.`);
+    }
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      setSession(session);
-      if (session) {
-        fetchUserProfile(session.user);
+    const resourceType = isVideo ? 'video' : 'image';
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('upload_preset', CLOUDINARY_UPLOAD_PRESET);
+
+    const res = await fetch(
+      `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/${resourceType}/upload`,
+      { method: 'POST', body: formData }
+    );
+
+    if (!res.ok) {
+      throw new Error('Cloudinary upload failed. Check preset and file type.');
+    }
+
+    const data = await res.json();
+    return {
+      url: data.secure_url.replace('/upload/', '/upload/f_auto,q_auto/'),
+      isVideo,
+    };
+  };
+
+  useEffect(() => {
+    supabase.auth
+      .getSession()
+      .then(({ data: { session: currentSession } }) => {
+        setSession(currentSession);
+        if (currentSession) {
+          fetchUserProfile(currentSession.user);
+        }
+        setLoading(false);
+      })
+      .catch(() => setLoading(false));
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(nextSession);
+      if (nextSession) {
+        fetchUserProfile(nextSession.user);
       }
     });
 
@@ -218,7 +249,6 @@ export default function App() {
     };
 
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
-
     return () => {
       subscription.unsubscribe();
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
@@ -234,14 +264,13 @@ export default function App() {
           .from('profiles')
           .update({ last_seen: new Date().toISOString() })
           .eq('id', session.user.id);
-      } catch (err) {
-        console.log('Presence update error:', err);
+      } catch {
+        // Ignore presence errors
       }
     };
 
     updatePresence();
     const interval = setInterval(updatePresence, 30000);
-
     return () => clearInterval(interval);
   }, [session]);
 
@@ -256,6 +285,12 @@ export default function App() {
     }
   }, [session]);
 
+  useEffect(() => {
+    if (messagesEndRef.current) {
+      messagesEndRef.current.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [messages]);
+
   const fetchUserLikes = async () => {
     if (!session) return;
     try {
@@ -263,10 +298,12 @@ export default function App() {
         .from('reel_likes')
         .select('reel_id')
         .eq('user_id', session.user.id);
-      
+
       if (rLikes) {
         const rMap = {};
-        rLikes.forEach(l => { rMap[l.reel_id] = true; });
+        rLikes.forEach((l) => {
+          rMap[l.reel_id] = true;
+        });
         setLikedReelsMap(rMap);
       }
 
@@ -274,22 +311,18 @@ export default function App() {
         .from('post_likes')
         .select('post_id')
         .eq('user_id', session.user.id);
-      
+
       if (pLikes) {
         const pMap = {};
-        pLikes.forEach(l => { pMap[l.post_id] = true; });
+        pLikes.forEach((l) => {
+          pMap[l.post_id] = true;
+        });
         setLikedPostsMap(pMap);
       }
-    } catch (e) {
-      console.log('Error fetching user likes:', e);
+    } catch {
+      // Ignore likes errors
     }
   };
-
-  useEffect(() => {
-    if (messagesEndRef.current) {
-      messagesEndRef.current.scrollIntoView({ behavior: 'smooth' });
-    }
-  }, [messages]);
 
   const fetchUnreadMessageCounts = async () => {
     if (!session) return;
@@ -297,19 +330,20 @@ export default function App() {
       const { data, error } = await supabase
         .from('messages')
         .select('sender_id')
-        .eq('recipient_id', session.user.id);
+        .eq('recipient_id', session.user.id)
+        .limit(200);
 
       if (!error && data) {
         const counts = {};
-        data.forEach(m => {
+        data.forEach((m) => {
           if (!selectedChatUser || selectedChatUser.id !== m.sender_id) {
             counts[m.sender_id] = (counts[m.sender_id] || 0) + 1;
           }
         });
         setUnreadCounts(counts);
       }
-    } catch (e) {
-      console.log('Unread count fetch error:', e);
+    } catch {
+      // Ignore unread errors
     }
   };
 
@@ -317,9 +351,7 @@ export default function App() {
     if (installPromptEvent) {
       installPromptEvent.prompt();
       const { outcome } = await installPromptEvent.userChoice;
-      if (outcome === 'accepted') {
-        setInstallPromptEvent(null);
-      }
+      if (outcome === 'accepted') setInstallPromptEvent(null);
     } else {
       setShowInstallModal(true);
     }
@@ -330,7 +362,9 @@ export default function App() {
     try {
       let { data, error } = await supabase
         .from('profiles')
-        .select('*')
+        .select(
+          'id, email, username, full_name, bio, avatar_url, cover_url, verified, lcf_points, last_claim_date, last_seen'
+        )
         .eq('id', user.id)
         .single();
 
@@ -339,14 +373,20 @@ export default function App() {
           id: user.id,
           email: user.email,
           username: user.user_metadata?.username || user.email.split('@')[0],
-          full_name: user.user_metadata?.full_name || (isVerifiedSpecial ? 'Omoopeola' : 'lekkxygold'),
-          bio: isVerifiedSpecial ? 'Verified Official LCF Pioneer Account.' : 'Am lekkxygold and needed more friends here',
-          avatar_url: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=200',
-          cover_url: 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&q=80&w=1000',
+          full_name:
+            user.user_metadata?.full_name ||
+            (isVerifiedSpecial ? 'Omoopeola' : 'lekkxygold'),
+          bio: isVerifiedSpecial
+            ? 'Verified Official LCF Pioneer Account.'
+            : 'Am lekkxygold and needed more friends here',
+          avatar_url:
+            'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=200',
+          cover_url:
+            'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&q=80&w=1000',
           verified: isVerifiedSpecial,
           lcf_points: 5,
           last_claim_date: new Date().toISOString(),
-          last_seen: new Date().toISOString()
+          last_seen: new Date().toISOString(),
         };
         await supabase.from('profiles').upsert([data]);
       }
@@ -356,8 +396,8 @@ export default function App() {
       setLastClaimDate(data.last_claim_date || null);
       setEditName(data.full_name || '');
       setEditBio(data.bio || '');
-    } catch (e) {
-      console.log('Profile fetch error:', e);
+    } catch {
+      // Ignore profile errors
     }
   };
 
@@ -365,18 +405,19 @@ export default function App() {
     try {
       const { data, error } = await supabase
         .from('reels')
-        .select('*')
-        .order('created_at', { ascending: false });
+        .select('id, user_id, user, title, url, isvideo, likes, views, created_at')
+        .order('created_at', { ascending: false })
+        .range(0, 9);
 
       if (data && !error) {
         setReels(data);
         if (data.length > 0 && !activeReelId) {
           setActiveReelId(data[0].id);
         }
-        data.forEach(r => fetchCommentsForReel(r.id));
+        data.forEach((r) => fetchCommentsForReel(r.id));
       }
-    } catch (err) {
-      console.log('Error fetching reels:', err);
+    } catch {
+      // Ignore reels errors
     }
   };
 
@@ -384,14 +425,14 @@ export default function App() {
     try {
       const { data } = await supabase
         .from('reel_comments')
-        .select('*')
+        .select('id, reel_id, parent_id, user_id, user_name, avatar, comment, created_at')
         .eq('reel_id', reelId)
         .order('created_at', { ascending: true });
       if (data) {
-        setReelCommentsMap(prev => ({ ...prev, [reelId]: data }));
+        setReelCommentsMap((prev) => ({ ...prev, [reelId]: data }));
       }
-    } catch (e) {
-      console.log('Reel comments fetch error:', e);
+    } catch {
+      // Ignore reel comments errors
     }
   };
 
@@ -401,8 +442,10 @@ export default function App() {
     const currentLikes = Number(reel.likes) || 0;
     const newLikesCount = isLiked ? Math.max(0, currentLikes - 1) : currentLikes + 1;
 
-    setLikedReelsMap(prev => ({ ...prev, [reel.id]: !isLiked }));
-    setReels(prev => prev.map(r => r.id === reel.id ? { ...r, likes: newLikesCount } : r));
+    setLikedReelsMap((prev) => ({ ...prev, [reel.id]: !isLiked }));
+    setReels((prev) =>
+      prev.map((r) => (r.id === reel.id ? { ...r, likes: newLikesCount } : r))
+    );
 
     try {
       if (isLiked) {
@@ -416,18 +459,14 @@ export default function App() {
           .from('reel_likes')
           .insert([{ reel_id: reel.id, user_id: session.user.id }]);
       }
-
-      await supabase
-        .from('reels')
-        .update({ likes: newLikesCount })
-        .eq('id', reel.id);
-    } catch (err) {
-      console.log('Reel like sync error:', err);
+      await supabase.from('reels').update({ likes: newLikesCount }).eq('id', reel.id);
+    } catch {
+      // Ignore like sync errors
     }
   };
 
   const handleToggleReelSound = (reelId) => {
-    setMutedReelsMap(prev => ({ ...prev, [reelId]: !prev[reelId] }));
+    setMutedReelsMap((prev) => ({ ...prev, [reelId]: !prev[reelId] }));
   };
 
   const handleAddReelComment = async (reelId, parentId = null) => {
@@ -440,7 +479,7 @@ export default function App() {
       user_id: session.user.id,
       user_name: currentUser?.full_name || 'You',
       avatar: currentUser?.avatar_url,
-      comment: textToPost.trim()
+      comment: textToPost.trim(),
     };
 
     if (parentId) {
@@ -456,22 +495,21 @@ export default function App() {
         .insert([newCommentObj])
         .select()
         .single();
-
       if (error) throw error;
       if (data) {
-        setReelCommentsMap(prev => ({
+        setReelCommentsMap((prev) => ({
           ...prev,
-          [reelId]: [...(prev[reelId] || []), data]
+          [reelId]: [...(prev[reelId] || []), data],
         }));
       }
-    } catch (e) {
-      console.log('Add reel comment error:', e);
+    } catch {
+      // Ignore comment error
     }
   };
 
   const handlePublishReel = async () => {
-    if (!newReelMediaBase64) {
-      alert("Please select a video or photo file from your phone first.");
+    if (!newReelMediaUrl) {
+      alert('Please upload a video or photo first.');
       return;
     }
 
@@ -479,10 +517,10 @@ export default function App() {
       user_id: session.user.id,
       user: currentUser?.username || 'user',
       title: newReelTitle || 'My Reel',
-      url: newReelMediaBase64,
+      url: newReelMediaUrl,
       isvideo: isReelVideoType,
       likes: 0,
-      views: '1 view'
+      views: '1 view',
     };
 
     try {
@@ -491,54 +529,49 @@ export default function App() {
         .insert([newReelObj])
         .select()
         .single();
-
       if (error) throw error;
 
       if (data) {
-        setReels([data, ...reels]);
+        setReels((prev) => [data, ...prev]);
         setActiveReelId(data.id);
       }
 
       setIsCreatingReel(false);
       setNewReelTitle('');
-      setNewReelMediaBase64(null);
-      alert("Reel published successfully!");
+      setNewReelMediaUrl('');
+      alert('Reel published successfully!');
     } catch (err) {
-      alert("Failed to publish reel: " + err.message);
+      alert('Failed to publish reel: ' + err.message);
     }
   };
 
   const handleDeleteReel = async (reelId) => {
-    if (!window.confirm("Are you sure you want to delete this reel?")) return;
+    if (!window.confirm('Are you sure you want to delete this reel?')) return;
     try {
-      const { error } = await supabase
-        .from('reels')
-        .delete()
-        .eq('id', reelId);
-
+      const { error } = await supabase.from('reels').delete().eq('id', reelId);
       if (error) throw error;
-
-      setReels(prev => prev.filter(r => r.id !== reelId));
-      alert("Reel deleted successfully.");
+      setReels((prev) => prev.filter((r) => r.id !== reelId));
+      alert('Reel deleted successfully.');
     } catch (err) {
-      alert("Failed to delete reel: " + err.message);
+      alert('Failed to delete reel: ' + err.message);
     }
   };
 
-  // DAILY BONUS CLAIM AT MIDNIGHT (12:00 AM RESET)
   const handleClaimDailyBonus = async () => {
     if (!session || !currentUser) return;
     const now = new Date();
 
     if (lastClaimDate) {
       const lastClaim = new Date(lastClaimDate);
-      const isSameDay = 
+      const isSameDay =
         now.getFullYear() === lastClaim.getFullYear() &&
         now.getMonth() === lastClaim.getMonth() &&
         now.getDate() === lastClaim.getDate();
 
       if (isSameDay) {
-        alert("You have already claimed your +5 LCF points today! The daily reward resets automatically at 12:00 AM midnight.");
+        alert(
+          'You have already claimed your +5 LCF points today! The daily reward resets automatically at 12:00 AM midnight.'
+        );
         return;
       }
     }
@@ -554,10 +587,9 @@ export default function App() {
         .from('profiles')
         .update({ lcf_points: updatedPoints, last_claim_date: todayIso })
         .eq('id', session.user.id);
-      
-      alert("🎉 Daily Bonus Claimed! You earned +5 LCF Points for today.");
-    } catch (err) {
-      console.log('Claim bonus error:', err);
+      alert('Daily Bonus Claimed! You earned +5 LCF Points for today.');
+    } catch {
+      // Ignore claim error
     }
   };
 
@@ -566,16 +598,20 @@ export default function App() {
     navigator.clipboard.writeText(inviteLink);
     setCopiedLink(true);
     setTimeout(() => setCopiedLink(false), 3000);
-    alert(`Invite link copied to clipboard!\nShare this link to earn +80 LCF Points for every friend who signs up.`);
+    alert(
+      `Invite link copied to clipboard!\nShare this link to earn +80 LCF Points for every friend who signs up.`
+    );
   };
 
   const handleSharePost = (post) => {
     if (navigator.share) {
-      navigator.share({
-        title: 'LCF Post',
-        text: post.content || 'Check out this content on LCF Social Hub',
-        url: window.location.href
-      }).catch(() => {});
+      navigator
+        .share({
+          title: 'LCF Post',
+          text: post.content || 'Check out this content on LCF Social Hub',
+          url: window.location.href,
+        })
+        .catch(() => {});
     } else {
       navigator.clipboard.writeText(post.content || window.location.href);
       alert('Link copied to clipboard!');
@@ -585,42 +621,78 @@ export default function App() {
   const handleRequestWithdrawal = (e) => {
     e.preventDefault();
     if (withdrawAmountPoints < 2000) {
-      alert("Minimum withdrawal is 2,000 LCF Points (₦1,000 Naira).");
+      alert('Minimum withdrawal is 2,000 LCF Points (₦1,000 Naira).');
       return;
     }
     if (withdrawAmountPoints > lcfPoints) {
-      alert("Insufficient LCF Points balance.");
+      alert('Insufficient LCF Points balance.');
       return;
     }
     const nairaValue = (withdrawAmountPoints / 2000) * 1000;
-    alert(`Withdrawal request of ${withdrawAmountPoints} LCF Points (₦${nairaValue.toLocaleString()} Naira) submitted to ${payoutDetails}! Processing timeframe: 24h.`);
+    alert(
+      `Withdrawal request of ${withdrawAmountPoints} LCF Points (₦${nairaValue.toLocaleString()} Naira) submitted to ${payoutDetails}! Processing timeframe: 24h.`
+    );
     setShowWithdrawModal(false);
   };
 
   const fetchAllRegisteredUsers = async (query = '') => {
     try {
-      let req = supabase.from('profiles').select('*');
+      let req = supabase
+        .from('profiles')
+        .select('id, username, full_name, bio, avatar_url, verified, last_seen');
       if (query && query.trim().length > 0) {
-        req = req.or(`username.ilike.%${query}%,full_name.ilike.%${query}%,email.ilike.%${query}%`);
+        req = req.or(
+          `username.ilike.%${query}%,full_name.ilike.%${query}%,email.ilike.%${query}%`
+        );
       }
-      const { data, error } = await req.limit(100);
-      if (!error && data) {
-        setDbUsers(data);
-      }
-    } catch (e) {
-      console.log('Error fetching registered users:', e);
+      const { data, error } = await req.limit(50);
+      if (!error && data) setDbUsers(data);
+    } catch {
+      // Ignore directory error
     }
   };
 
   const fetchPosts = async () => {
     try {
-      const { data, error } = await supabase.from('posts').select('*').order('created_at', { ascending: false });
+      const { data, error } = await supabase
+        .from('posts')
+        .select('id, user_id, author_name, author_avatar, content, image_url, likes, created_at')
+        .order('created_at', { ascending: false })
+        .range(0, 9);
       if (!error && data) {
         setPosts(data);
-        data.forEach(p => fetchCommentsForPost(p.id));
+        data.forEach((p) => fetchCommentsForPost(p.id));
       }
-    } catch (e) {
-      console.log('Posts fetch error:', e);
+    } catch {
+      // Ignore posts error
+    }
+  };
+
+  const handleCreatePost = async (e) => {
+    e.preventDefault();
+    if (!session || (!newPostText.trim() && !newPostImageUrl)) return;
+
+    try {
+      const { data, error } = await supabase
+        .from('posts')
+        .insert([
+          {
+            user_id: session.user.id,
+            author_name: currentUser?.full_name || 'LCF Member',
+            author_avatar: currentUser?.avatar_url,
+            content: newPostText.trim(),
+            image_url: newPostImageUrl || null,
+            likes: 0,
+          },
+        ])
+        .select()
+        .single();
+      if (error) throw error;
+      setPosts((prev) => [data, ...prev]);
+      setNewPostText('');
+      setNewPostImageUrl('');
+    } catch (err) {
+      alert('Failed to publish post: ' + err.message);
     }
   };
 
@@ -628,14 +700,14 @@ export default function App() {
     try {
       const { data } = await supabase
         .from('post_comments')
-        .select('*')
+        .select('id, post_id, parent_id, user_id, user_name, avatar, comment, created_at')
         .eq('post_id', postId)
         .order('created_at', { ascending: true });
       if (data) {
-        setPostCommentsMap(prev => ({ ...prev, [postId]: data }));
+        setPostCommentsMap((prev) => ({ ...prev, [postId]: data }));
       }
-    } catch (e) {
-      console.log('Comments fetch error:', e);
+    } catch {
+      // Ignore comments error
     }
   };
 
@@ -645,8 +717,10 @@ export default function App() {
     const currentLikes = Number(post.likes) || 0;
     const updatedLikes = isCurrentlyLiked ? Math.max(0, currentLikes - 1) : currentLikes + 1;
 
-    setLikedPostsMap(prev => ({ ...prev, [post.id]: !isCurrentlyLiked }));
-    setPosts(prev => prev.map(p => p.id === post.id ? { ...p, likes: updatedLikes } : p));
+    setLikedPostsMap((prev) => ({ ...prev, [post.id]: !isCurrentlyLiked }));
+    setPosts((prev) =>
+      prev.map((p) => (p.id === post.id ? { ...p, likes: updatedLikes } : p))
+    );
 
     try {
       if (isCurrentlyLiked) {
@@ -660,10 +734,9 @@ export default function App() {
           .from('post_likes')
           .insert([{ post_id: post.id, user_id: session.user.id }]);
       }
-
       await supabase.from('posts').update({ likes: updatedLikes }).eq('id', post.id);
-    } catch (e) {
-      console.log('Like update error:', e);
+    } catch {
+      // Ignore like sync error
     }
   };
 
@@ -677,14 +750,14 @@ export default function App() {
       user_id: session.user.id,
       user_name: currentUser?.full_name || 'You',
       avatar: currentUser?.avatar_url,
-      comment: textToPost.trim()
+      comment: textToPost.trim(),
     };
 
     if (parentId) {
-      setReplyInputMap(prev => ({ ...prev, [parentId]: '' }));
+      setReplyInputMap((prev) => ({ ...prev, [parentId]: '' }));
       setActiveReplyCommentId(null);
     } else {
-      setCommentInputMap(prev => ({ ...prev, [postId]: '' }));
+      setCommentInputMap((prev) => ({ ...prev, [postId]: '' }));
     }
 
     try {
@@ -693,35 +766,38 @@ export default function App() {
         .insert([newCommentObj])
         .select()
         .single();
-
       if (error) throw error;
       if (data) {
-        setPostCommentsMap(prev => ({
+        setPostCommentsMap((prev) => ({
           ...prev,
-          [postId]: [...(prev[postId] || []), data]
+          [postId]: [...(prev[postId] || []), data],
         }));
       }
-    } catch (e) {
-      console.log('Add comment error:', e);
+    } catch {
+      // Ignore comment error
     }
   };
 
-  const handleViewCreatorProfile = async (userId, username) => {
+  const handleViewCreatorProfile = async (userId, usernameVal) => {
     if (userId === session.user.id) {
       setActiveTab('profile');
       setViewingUserProfile(null);
       return;
     }
 
-    const found = dbUsers.find(u => u.id === userId || u.username === username);
+    const found = dbUsers.find((u) => u.id === userId || u.username === usernameVal);
     if (found) {
       setViewingUserProfile(found);
     } else {
       try {
-        const { data } = await supabase.from('profiles').select('*').eq('id', userId).single();
+        const { data } = await supabase
+          .from('profiles')
+          .select('id, username, full_name, bio, avatar_url, verified, last_seen')
+          .eq('id', userId)
+          .single();
         if (data) setViewingUserProfile(data);
-      } catch (e) {
-        console.log('Profile view error:', e);
+      } catch {
+        // Ignore profile error
       }
     }
   };
@@ -731,32 +807,28 @@ export default function App() {
     try {
       const { data: incoming } = await supabase
         .from('friend_requests')
-        .select('*, sender:sender_id(*)')
+        .select('id, sender_id, recipient_id, status, sender:sender_id(*)')
         .eq('recipient_id', session.user.id)
         .eq('status', 'pending');
 
-      if (incoming) {
-        setIncomingRequests(incoming);
-      }
+      if (incoming) setIncomingRequests(incoming);
 
       const { data: sent } = await supabase
         .from('friend_requests')
-        .select('*')
+        .select('id, sender_id, recipient_id, status')
         .or(`sender_id.eq.${session.user.id},recipient_id.eq.${session.user.id}`)
         .eq('status', 'accepted');
 
-      if (sent) {
-        setFriendCount(sent.length);
-      }
+      if (sent) setFriendCount(sent.length);
 
       const { data: allUserRequests } = await supabase
         .from('friend_requests')
-        .select('*')
+        .select('sender_id, recipient_id, status')
         .or(`sender_id.eq.${session.user.id},recipient_id.eq.${session.user.id}`);
 
       if (allUserRequests) {
         const map = {};
-        allUserRequests.forEach(r => {
+        allUserRequests.forEach((r) => {
           const otherId = r.sender_id === session.user.id ? r.recipient_id : r.sender_id;
           if (r.status === 'accepted') {
             map[otherId] = 'accepted';
@@ -766,28 +838,29 @@ export default function App() {
         });
         setSentRequestMap(map);
       }
-    } catch (e) {
-      console.log('Friend requests fetch error:', e);
+    } catch {
+      // Ignore friend request error
     }
   };
 
   const handleSendFriendRequest = async (targetUser) => {
     if (!session) return;
     if (targetUser.id === session.user.id) {
-      alert("You cannot send a friend request to yourself.");
+      alert('You cannot send a friend request to yourself.');
       return;
     }
     try {
-      const req = {
-        sender_id: session.user.id,
-        recipient_id: targetUser.id,
-        status: 'pending'
-      };
-      await supabase.from('friend_requests').insert([req]);
-      setSentRequestMap(prev => ({ ...prev, [targetUser.id]: 'pending' }));
+      await supabase.from('friend_requests').insert([
+        {
+          sender_id: session.user.id,
+          recipient_id: targetUser.id,
+          status: 'pending',
+        },
+      ]);
+      setSentRequestMap((prev) => ({ ...prev, [targetUser.id]: 'pending' }));
       alert(`Friend request sent to ${targetUser.full_name}!`);
-    } catch (e) {
-      console.log('Send request error:', e);
+    } catch {
+      // Ignore error
     }
   };
 
@@ -798,14 +871,15 @@ export default function App() {
         .update({ status: newStatus })
         .eq('id', requestId);
 
-      setIncomingRequests(prev => prev.filter(req => req.id !== requestId));
+      setIncomingRequests((prev) => prev.filter((req) => req.id !== requestId));
       fetchFriendRequests();
       alert(`Friend request ${newStatus}!`);
-    } catch (e) {
-      console.log('Respond request error:', e);
+    } catch {
+      // Ignore error
     }
   };
 
+  // Global realtime notifications
   useEffect(() => {
     if (!session) return;
 
@@ -813,36 +887,50 @@ export default function App() {
       .channel('public:global_chat_stream')
       .on(
         'postgres_changes',
-        { 
-          event: 'INSERT', 
-          schema: 'public', 
+        {
+          event: 'INSERT',
+          schema: 'public',
           table: 'messages',
-          filter: `recipient_id=eq.${session.user.id}` 
-        }, 
-        payload => {
+          filter: `recipient_id=eq.${session.user.id}`,
+        },
+        (payload) => {
           const msg = payload.new;
           if (!selectedChatUser || selectedChatUser.id !== msg.sender_id) {
-            setUnreadCounts(prev => ({
+            setUnreadCounts((prev) => ({
               ...prev,
-              [msg.sender_id]: (prev[msg.sender_id] || 0) + 1
+              [msg.sender_id]: (prev[msg.sender_id] || 0) + 1,
             }));
           }
-          const sender = dbUsers.find(u => u.id === msg.sender_id) || { full_name: 'Someone' };
-          setNotifications(prev => [
-            { id: Date.now(), text: `New message from ${sender.full_name || 'Someone'}`, time: 'Just now', type: 'message' },
-            ...prev
+          const sender = dbUsers.find((u) => u.id === msg.sender_id) || { full_name: 'Someone' };
+          setNotifications((prev) => [
+            {
+              id: Date.now(),
+              text: `New message from ${sender.full_name || 'Someone'}`,
+              time: 'Just now',
+              type: 'message',
+            },
+            ...prev,
           ]);
         }
       )
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'friend_requests' }, payload => {
-        if (payload.new.recipient_id === session.user.id) {
-          fetchFriendRequests();
-          setNotifications(prev => [
-            { id: Date.now(), text: `You received a new friend request!`, time: 'Just now', type: 'friend' },
-            ...prev
-          ]);
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'friend_requests' },
+        (payload) => {
+          if (payload.new.recipient_id === session.user.id) {
+            fetchFriendRequests();
+            setNotifications((prev) => [
+              {
+                id: Date.now(),
+                text: 'You received a new friend request!',
+                time: 'Just now',
+                type: 'friend',
+              },
+              ...prev,
+            ]);
+          }
         }
-      })
+      )
       .subscribe();
 
     return () => {
@@ -850,21 +938,23 @@ export default function App() {
     };
   }, [session, dbUsers, selectedChatUser]);
 
+  // Direct chat realtime room
   useEffect(() => {
     if (!session || !selectedChatUser) return;
 
-    setUnreadCounts(prev => ({ ...prev, [selectedChatUser.id]: 0 }));
+    setUnreadCounts((prev) => ({ ...prev, [selectedChatUser.id]: 0 }));
 
     const fetchMessages = async () => {
       const { data, error } = await supabase
         .from('messages')
-        .select('*')
-        .or(`and(sender_id.eq.${session.user.id},recipient_id.eq.${selectedChatUser.id}),and(sender_id.eq.${selectedChatUser.id},recipient_id.eq.${session.user.id})`)
-        .order('created_at', { ascending: true });
+        .select('id, sender_id, recipient_id, text, image_url, audio_url, created_at')
+        .or(
+          `and(sender_id.eq.${session.user.id},recipient_id.eq.${selectedChatUser.id}),and(sender_id.eq.${selectedChatUser.id},recipient_id.eq.${session.user.id})`
+        )
+        .order('created_at', { ascending: true })
+        .limit(50);
 
-      if (!error && data) {
-        setMessages(data);
-      }
+      if (!error && data) setMessages(data);
     };
 
     fetchMessages();
@@ -873,33 +963,22 @@ export default function App() {
       .channel(`chat_room_${session.user.id}_${selectedChatUser.id}`)
       .on(
         'postgres_changes',
-        {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'messages'
-        },
+        { event: 'INSERT', schema: 'public', table: 'messages' },
         (payload) => {
           const msg = payload.new;
           if (
             (msg.sender_id === session.user.id && msg.recipient_id === selectedChatUser.id) ||
             (msg.sender_id === selectedChatUser.id && msg.recipient_id === session.user.id)
           ) {
-            setMessages((prev) => {
-              if (prev.some((m) => m.id === msg.id)) return prev;
-              return [...prev, msg];
-            });
+            setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
           }
         }
       )
       .on(
         'postgres_changes',
-        {
-          event: 'DELETE',
-          schema: 'public',
-          table: 'messages'
-        },
+        { event: 'DELETE', schema: 'public', table: 'messages' },
         (payload) => {
-          setMessages((prev) => prev.filter(m => m.id !== payload.old.id));
+          setMessages((prev) => prev.filter((m) => m.id !== payload.old.id));
         }
       )
       .subscribe();
@@ -909,18 +988,94 @@ export default function App() {
     };
   }, [session, selectedChatUser]);
 
-  const handleDeleteMessage = async (msgId) => {
-    if (!window.confirm("Delete this message?")) return;
+  const handleSendMessage = async (e) => {
+    e.preventDefault();
+    if (!session || !selectedChatUser) return;
+    if (!newMessage.trim() && !chatPhotoUrl && !audioBlobUrl) return;
+
     try {
-      setMessages(prev => prev.filter(m => m.id !== msgId));
-      await supabase.from('messages').delete().eq('id', msgId);
+      const { data, error } = await supabase
+        .from('messages')
+        .insert([
+          {
+            sender_id: session.user.id,
+            recipient_id: selectedChatUser.id,
+            text: newMessage.trim() || null,
+            image_url: chatPhotoUrl || null,
+            audio_url: audioBlobUrl || null,
+          },
+        ])
+        .select()
+        .single();
+
+      if (error) throw error;
+      setMessages((prev) => (prev.some((m) => m.id === data.id) ? prev : [...prev, data]));
+      setNewMessage('');
+      setChatPhotoUrl('');
+      setAudioBlobUrl(null);
     } catch (err) {
-      console.log('Delete message error:', err);
+      alert('Failed to send message: ' + err.message);
+    }
+  };
+
+  const handleDeleteMessage = async (msgId) => {
+    if (!window.confirm('Delete this message?')) return;
+    try {
+      setMessages((prev) => prev.filter((m) => m.id !== msgId));
+      await supabase.from('messages').delete().eq('id', msgId);
+    } catch {
       alert('Failed to delete message.');
     }
   };
 
-  // ROBUST AUTHENTICATION & SECURE RPC REFERRAL CREDITING
+  // Voice Note Recording -> Cloudinary
+  const startRecording = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      audioChunksRef.current = [];
+
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) audioChunksRef.current.push(e.data);
+      };
+
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
+        const file = new File([blob], `voice_${Date.now()}.webm`, { type: 'audio/webm' });
+        setUploadingMedia(true);
+        try {
+          const formData = new FormData();
+          formData.append('file', file);
+          formData.append('upload_preset', CLOUDINARY_UPLOAD_PRESET);
+          const res = await fetch(
+            `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/video/upload`,
+            { method: 'POST', body: formData }
+          );
+          const data = await res.json();
+          if (data.secure_url) setAudioBlobUrl(data.secure_url);
+        } catch {
+          alert('Voice upload failed.');
+        } finally {
+          setUploadingMedia(false);
+        }
+      };
+
+      mediaRecorderRef.current = recorder;
+      recorder.start();
+      setIsRecording(true);
+    } catch {
+      alert('Microphone permission denied.');
+    }
+  };
+
+  const stopRecording = () => {
+    if (mediaRecorderRef.current && isRecording) {
+      mediaRecorderRef.current.stop();
+      setIsRecording(false);
+    }
+  };
+
   const handleAuth = async (e) => {
     e.preventDefault();
     setAuthError('');
@@ -932,49 +1087,42 @@ export default function App() {
         const { error, data } = await supabase.auth.signUp({
           email,
           password,
-          options: { data: { username, full_name: fullName } }
+          options: { data: { username, full_name: fullName } },
         });
         if (error) throw error;
 
         if (data?.user) {
           const isVerifiedSpecial = email.toLowerCase() === 'omoopeola1@gmail.com';
-          
-          // 1. Create the new user's profile
-          await supabase.from('profiles').upsert([{
-            id: data.user.id,
-            email,
-            username,
-            full_name: fullName,
-            bio: isVerifiedSpecial ? 'Verified Official LCF Pioneer Account.' : 'LCF Member',
-            avatar_url: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=200',
-            cover_url: 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&q=80&w=1000',
-            verified: isVerifiedSpecial,
-            lcf_points: 5,
-            last_claim_date: new Date().toISOString(),
-            last_seen: new Date().toISOString()
-          }]);
+          await supabase.from('profiles').upsert([
+            {
+              id: data.user.id,
+              email,
+              username,
+              full_name: fullName,
+              bio: isVerifiedSpecial ? 'Verified Official LCF Pioneer Account.' : 'LCF Member',
+              avatar_url:
+                'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=200',
+              cover_url:
+                'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&q=80&w=1000',
+              verified: isVerifiedSpecial,
+              lcf_points: 5,
+              last_claim_date: new Date().toISOString(),
+              last_seen: new Date().toISOString(),
+            },
+          ]);
 
-          // 2. Securely credit the inviter via Supabase RPC function
           const activeRefCode = referredBy || localStorage.getItem('lcf_referred_by');
           if (activeRefCode) {
-            try {
-              const { error: rpcError } = await supabase.rpc('credit_referral_points', {
-                inviter_code: activeRefCode
-              });
-              if (rpcError) {
-                console.log('Referral RPC error:', rpcError.message);
-              } else {
-                localStorage.removeItem('lcf_referred_by');
-              }
-            } catch (err) {
-              console.log('Referral credit exception:', err);
-            }
+            const { error: rpcError } = await supabase.rpc('credit_referral_points', {
+              inviter_code: activeRefCode,
+            });
+            if (!rpcError) localStorage.removeItem('lcf_referred_by');
           }
         }
 
         setAuthSuccess('Registration successful! You can now sign in.');
         setAuthMode('login');
-      } else if (authMode === 'login') {
+      } else {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
       }
@@ -991,924 +1139,614 @@ export default function App() {
     setCurrentUser(null);
   };
 
+  // Unified Cloudinary file handler for posts, reels, chat photos, avatar, and cover
   const handleDeviceFileUpload = async (e, field) => {
-    const file = e.target.files[0];
+    const file = e.target.files?.[0];
     if (!file) return;
 
-    const reader = new FileReader();
-    reader.onloadend = async () => {
-      const base64 = reader.result;
+    setUploadingMedia(true);
+    try {
+      const { url, isVideo } = await uploadToCloudinary(file);
+
       if (field === 'newPostImageBase64') {
-        setNewPostImageBase64(base64);
+        setNewPostImageUrl(url);
       } else if (field === 'newReelMediaBase64') {
-        setNewReelMediaBase64(base64);
-        setIsReelVideoType(file.type.startsWith('video'));
-      } else {
-        const updated = { ...currentUser, [field]: base64 };
+        setNewReelMediaUrl(url);
+        setIsReelVideoType(isVideo);
+      } else if (field === 'chatPhotoBase64') {
+        setChatPhotoUrl(url);
+      } else if (currentUser) {
+        const updated = { ...currentUser, [field]: url };
         setCurrentUser(updated);
-        await supabase.from('profiles').upsert([updated]);
-        alert('Photo updated and saved permanently!');
+        await supabase.from('profiles').update({ [field]: url }).eq('id', currentUser.id);
+        alert('Photo uploaded to Cloudinary and saved!');
       }
-    };
-    reader.readAsDataURL(file);
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setUploadingMedia(false);
+      e.target.value = '';
+    }
   };
 
   const handleSaveProfileChanges = async (e) => {
     e.preventDefault();
     setSavingProfile(true);
     try {
-      const updated = { ...currentUser, full_name: editName, bio: editBio };
-      const { error } = await supabase.from('profiles').upsert([updated]);
+      const { error } = await supabase
+        .from('profiles')
+        .update({ full_name: editName, bio: editBio })
+        .eq('id', currentUser.id);
       if (error) throw error;
-      setCurrentUser(updated);
+      setCurrentUser((prev) => ({ ...prev, full_name: editName, bio: editBio }));
       setIsEditingProfile(false);
       alert('Profile successfully saved to Supabase database!');
     } catch (err) {
-      alert('Error saving profile: ' + err.message);
+      alert('Failed to save profile: ' + err.message);
     } finally {
       setSavingProfile(false);
     }
   };
 
-  const handleCreatePost = async (e) => {
-    e.preventDefault();
-    if (!newPostText.trim() && !newPostImageBase64) return;
-
-    const newPost = {
-      id: Date.now().toString(),
-      user_id: session.user.id,
-      user_name: currentUser?.full_name || 'You',
-      username: currentUser?.username || 'you',
-      avatar: currentUser?.avatar_url,
-      verified: currentUser?.verified,
-      content: newPostText,
-      image: newPostImageBase64,
-      likes: 0
-    };
-
-    setPosts([newPost, ...posts]);
-    setNewPostText('');
-    setNewPostImageBase64(null);
-
-    try {
-      await supabase.from('posts').insert([newPost]);
-    } catch (err) {
-      console.log('Post error:', err);
-    }
-  };
-
-  const handleSendMessage = async (e, customText = null, customAudio = null) => {
-    if (e) e.preventDefault();
-    const textToSend = customText !== null ? customText : newMessage;
-    const audioToSend = customAudio !== null ? customAudio : null;
-
-    if ((!textToSend.trim() && !chatPhotoBase64 && !audioToSend) || !selectedChatUser) return;
-
-    const msg = {
-      sender_id: session.user.id,
-      recipient_id: selectedChatUser.id,
-      text: audioToSend ? '🎤 Voice note' : textToSend,
-      image: chatPhotoBase64 || audioToSend
-    };
-
-    const tempMsg = { ...msg, id: Date.now().toString(), created_at: new Date().toISOString() };
-    setMessages(prev => [...prev, tempMsg]);
-    setNewMessage('');
-    setChatPhotoBase64(null);
-    setAudioBlobUrl(null);
-
-    try {
-      const { data, error } = await supabase.from('messages').insert([msg]).select().single();
-      if (error) throw error;
-      if (data) {
-        setMessages(prev => prev.map(m => m.id === tempMsg.id ? data : m));
-      }
-    } catch (err) {
-      console.log('Message send error:', err);
-      alert('Failed to send message: ' + err.message);
-    }
-  };
-
-  const startRecording = async () => {
-    audioChunksRef.current = [];
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const mediaRecorder = new MediaRecorder(stream);
-      mediaRecorderRef.current = mediaRecorder;
-
-      mediaRecorder.ondataavailable = (event) => {
-        if (event.data.size > 0) {
-          audioChunksRef.current.push(event.data);
-        }
-      };
-
-      mediaRecorder.onstop = () => {
-        const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
-        const reader = new FileReader();
-        reader.onloadend = () => {
-          const base64Audio = reader.result;
-          setAudioBlobUrl(base64Audio);
-          handleSendMessage(null, '🎤 Voice note', base64Audio);
-        };
-        reader.readAsDataURL(audioBlob);
-        stream.getTracks().forEach(track => track.stop());
-      };
-
-      mediaRecorder.start();
-      setIsRecording(true);
-    } catch (err) {
-      alert("Microphone access denied or not supported on this browser.");
-      console.log('Mic error:', err);
-    }
-  };
-
-  const stopRecording = () => {
-    if (mediaRecorderRef.current && isRecording) {
-      mediaRecorderRef.current.stop();
-      setIsRecording(false);
-    }
-  };
-
-  const getUserStatusText = (lastSeenString) => {
-    if (!lastSeenString) return <span style={{ color: '#94a3b8' }}>Offline</span>;
-    const lastSeenDate = new Date(lastSeenString);
-    const diffMinutes = Math.floor((new Date() - lastSeenDate) / 60000);
-
-    if (diffMinutes < 2) {
-      return <span style={{ color: '#22c55e' }}>● Online</span>;
-    } else if (diffMinutes < 60) {
-      return <span style={{ color: '#94a3b8' }}>Last seen {diffMinutes}m ago</span>;
-    } else if (diffMinutes < 1440) {
-      const hours = Math.floor(diffMinutes / 60);
-      return <span style={{ color: '#94a3b8' }}>Last seen {hours}h ago</span>;
-    } else {
-      return <span style={{ color: '#94a3b8' }}>Offline</span>;
-    }
-  };
-
   if (loading) {
     return (
-      <div style={{ backgroundColor: '#0b0f17', color: '#fff', minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <div style={{ textAlign: 'center' }}>
-          <div style={{ width: '40px', height: '40px', border: '3px solid #1e293b', borderTop: '3px solid #3b82f6', borderRadius: '50%', animation: 'spin 1s linear infinite', margin: '0 auto 16px' }}></div>
-          <p style={{ color: '#94a3b8', fontSize: '14px' }}>Loading LCF Hub...</p>
-        </div>
+      <div className="min-h-screen bg-slate-950 text-white flex items-center justify-center">
+        Loading LCF Hub...
       </div>
     );
   }
 
   if (!session) {
     return (
-      <div style={{ backgroundColor: '#0b0f17', color: '#f8fafc', minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px', boxSizing: 'border-box', width: '100vw' }}>
-        <div style={{ backgroundColor: '#151c2c', border: '1px solid #1e293b', borderRadius: '16px', padding: '32px', width: '100%', maxWidth: '400px', boxSizing: 'border-box' }}>
-          <div style={{ textAlign: 'center', marginBottom: '24px' }}>
-            <h1 style={{ fontSize: '22px', fontWeight: '700', color: '#fff', margin: '0 0 6px' }}>LCF Social Hub</h1>
-            <p style={{ fontSize: '13px', color: '#94a3b8', margin: 0 }}>
-              {referredBy ? `🎁 Invited by @${referredBy} (Earn +5 Points)` : 'Earn 5 Points Daily • Earn 80 Points per Friend'}
-            </p>
-          </div>
+      <div className="min-h-screen bg-slate-950 text-white flex items-center justify-center p-4">
+        <form
+          onSubmit={handleAuth}
+          className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4"
+        >
+          <h1 className="text-2xl font-bold text-yellow-500 text-center">LCF HUB</h1>
+          {authError && <p className="text-sm text-red-400">{authError}</p>}
+          {authSuccess && <p className="text-sm text-emerald-400">{authSuccess}</p>}
 
-          {authSuccess && (
-            <div style={{ backgroundColor: 'rgba(34, 197, 94, 0.1)', border: '1px solid rgba(34, 197, 94, 0.3)', color: '#4ade80', padding: '10px', borderRadius: '8px', fontSize: '12px', marginBottom: '16px', lineHeight: '1.4' }}>
-              {authSuccess}
-            </div>
-          )}
-
-          {authError && (
-            <div style={{ backgroundColor: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.3)', color: '#f87171', padding: '10px', borderRadius: '8px', fontSize: '12px', marginBottom: '16px', lineHeight: '1.4' }}>
-              {authError}
-            </div>
-          )}
-
-          {(authMode === 'login' || authMode === 'signup') && (
-            <form onSubmit={handleAuth} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              {authMode === 'signup' && (
-                <>
-                  <input
-                    type="text"
-                    required
-                    placeholder="Full Name"
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    style={{ width: '100%', padding: '12px', backgroundColor: '#0f172a', border: '1px solid #1e293b', borderRadius: '8px', color: '#fff', fontSize: '13px', boxSizing: 'border-box' }}
-                  />
-                  <input
-                    type="text"
-                    required
-                    placeholder="Username"
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    style={{ width: '100%', padding: '12px', backgroundColor: '#0f172a', border: '1px solid #1e293b', borderRadius: '8px', color: '#fff', fontSize: '13px', boxSizing: 'border-box' }}
-                  />
-                  {referredBy && (
-                    <div style={{ fontSize: '11px', color: '#60a5fa', backgroundColor: 'rgba(37,99,235,0.1)', padding: '6px 10px', borderRadius: '6px' }}>
-                      Referred by: <b>@{referredBy}</b>
-                    </div>
-                  )}
-                </>
-              )}
+          {authMode === 'signup' && (
+            <>
               <input
-                type="email"
+                type="text"
+                placeholder="Full Name"
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
                 required
-                placeholder="Email address"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                style={{ width: '100%', padding: '12px', backgroundColor: '#0f172a', border: '1px solid #1e293b', borderRadius: '8px', color: '#fff', fontSize: '13px', boxSizing: 'border-box' }}
+                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm"
               />
               <input
-                type="password"
+                type="text"
+                placeholder="Username"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
                 required
-                placeholder="Password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                style={{ width: '100%', padding: '12px', backgroundColor: '#0f172a', border: '1px solid #1e293b', borderRadius: '8px', color: '#fff', fontSize: '13px', boxSizing: 'border-box' }}
+                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm"
               />
-              <button type="submit" style={{ padding: '12px', backgroundColor: '#2563eb', border: 'none', borderRadius: '8px', color: '#fff', fontWeight: '600', fontSize: '13px', cursor: 'pointer', marginTop: '6px' }}>
-                {authMode === 'login' ? 'Sign In' : 'Create Account (+5 Free Bonus Points)'}
-              </button>
-            </form>
+              <input
+                type="text"
+                placeholder="Referral code (optional)"
+                value={referredBy}
+                onChange={(e) => setReferredBy(e.target.value)}
+                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm"
+              />
+            </>
           )}
 
-          <div style={{ textAlign: 'center', marginTop: '18px', fontSize: '13px', color: '#94a3b8', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            {authMode === 'login' && (
-              <p style={{ margin: 0 }}>No account? <span onClick={() => { setAuthMode('signup'); setAuthError(''); setAuthSuccess(''); }} style={{ color: '#60a5fa', cursor: 'pointer', fontWeight: '600' }}>Sign up</span></p>
-            )}
-            {authMode === 'signup' && (
-              <p style={{ margin: 0 }}>Have an account? <span onClick={() => { setAuthMode('login'); setAuthError(''); setAuthSuccess(''); }} style={{ color: '#60a5fa', cursor: 'pointer', fontWeight: '600' }}>Sign in</span></p>
-            )}
-          </div>
-        </div>
+          <input
+            type="email"
+            placeholder="Email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+            className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm"
+          />
+          <input
+            type="password"
+            placeholder="Password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+            className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm"
+          />
+
+          <button
+            type="submit"
+            className="w-full bg-yellow-500 hover:bg-yellow-600 text-black font-bold py-2.5 rounded-xl text-sm"
+          >
+            {authMode === 'login' ? 'Sign In' : 'Create Account'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setAuthMode(authMode === 'login' ? 'signup' : 'login')}
+            className="w-full text-xs text-slate-400 hover:text-white"
+          >
+            {authMode === 'login' ? 'Need an account? Sign up' : 'Already have an account? Sign in'}
+          </button>
+        </form>
       </div>
     );
   }
 
+  const totalUnread = Object.values(unreadCounts).reduce((a, b) => a + b, 0);
+  const filteredUsers = dbUsers.filter((u) => {
+    if (u.id === session.user.id) return false;
+    const q = userSearchQuery.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      u.full_name?.toLowerCase().includes(q) || u.username?.toLowerCase().includes(q)
+    );
+  });
+
   return (
-    <div style={{ backgroundColor: '#0b0f17', color: '#f8fafc', minHeight: '100vh', width: '100vw', maxWidth: '100vw', margin: 0, padding: 0, boxSizing: 'border-box', paddingBottom: '90px', fontFamily: 'Inter, system-ui, sans-serif', overflowX: 'hidden', position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, overflowY: 'auto' }}>
-      <header style={{ position: 'sticky', top: 0, zIndex: 100, backgroundColor: 'rgba(15, 23, 42, 0.95)', backdropFilter: 'blur(10px)', borderBottom: '1px solid #1e293b', padding: '12px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100vw', boxSizing: 'border-box' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <div style={{ width: '32px', height: '32px', borderRadius: '8px', background: 'linear-gradient(135deg, #2563eb, #1d4ed8)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontWeight: 'bold', fontSize: '12px' }}>
-            LCF
-          </div>
-          <div>
-            <span style={{ fontSize: '15px', fontWeight: '700', display: 'block' }}>LCF Hub</span>
-            <span style={{ fontSize: '10px', color: '#94a3b8' }}>Lekxxy Chat Free</span>
-          </div>
+    <div className="min-h-screen bg-slate-950 text-white pb-20 md:pb-8">
+      {/* Header */}
+      <header className="sticky top-0 z-30 bg-slate-900/95 backdrop-blur border-b border-slate-800 px-4 py-3 flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <span className="text-xl font-extrabold text-yellow-500 tracking-wide">LCF HUB</span>
+          {uploadingMedia && (
+            <span className="text-xs text-yellow-400 animate-pulse">Uploading media...</span>
+          )}
         </div>
 
-        {/* LCF POINTS WALLET BADGE */}
-        <div onClick={() => setActiveTab('wallet')} style={{ backgroundColor: '#1e293b', border: '1px solid #3b82f6', borderRadius: '20px', padding: '4px 12px', display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
-          <FiGift color="#eab308" size={14} />
-          <span style={{ fontSize: '12px', fontWeight: '700', color: '#eab308' }}>{lcfPoints} PTS</span>
-          <span style={{ fontSize: '10px', color: '#94a3b8' }}>(₦{((lcfPoints / 2000) * 1000).toLocaleString()})</span>
-        </div>
-
-        <nav style={{ display: !isMobile ? 'flex' : 'none', gap: '4px', backgroundColor: '#151c2c', border: '1px solid #1e293b', borderRadius: '24px', padding: '3px' }}>
-          {[
-            { id: 'home', label: 'Home', icon: <FiHome /> },
-            { id: 'feed', label: 'Feed', icon: <FiMessageCircle /> },
-            { id: 'reels', label: 'Reels', icon: <FiVideo /> },
-            { id: 'chats', label: 'Chats', icon: <FiMessageSquare /> },
-            { id: 'friends', label: 'Friends', icon: <FiUsers /> },
-            { id: 'wallet', label: 'Wallet', icon: <FiGift /> },
-            { id: 'profile', label: 'Profile', icon: <FiUser /> }
-          ].map(tab => (
-            <button
-              key={tab.id}
-              onClick={() => { setActiveTab(tab.id); setViewingUserProfile(null); }}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px',
-                padding: '6px 12px',
-                border: 'none',
-                borderRadius: '20px',
-                backgroundColor: activeTab === tab.id && !viewingUserProfile ? '#2563eb' : 'transparent',
-                color: activeTab === tab.id && !viewingUserProfile ? '#fff' : '#94a3b8',
-                fontSize: '12px',
-                fontWeight: activeTab === tab.id && !viewingUserProfile ? '600' : '500',
-                cursor: 'pointer'
-              }}
-            >
-              {tab.icon}
-              <span>{tab.label}</span>
-            </button>
-          ))}
-        </nav>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+        <div className="flex items-center gap-2 sm:gap-3">
           <button
-            onClick={handleInstallClick}
-            style={{ backgroundColor: '#1e293b', border: '1px solid #334155', color: '#60a5fa', padding: '8px 12px', borderRadius: '8px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: '600' }}
-            title="Download App"
+            onClick={handleClaimDailyBonus}
+            className="flex items-center gap-1 bg-yellow-500 text-black font-bold text-xs px-3 py-1.5 rounded-xl"
           >
-            <FiDownload size={14} /> <span style={{ display: isMobile ? 'none' : 'inline' }}>Install</span>
+            <FiGift /> {lcfPoints} PTS
           </button>
 
-          <div style={{ position: 'relative' }}>
-            <button
-              onClick={() => setShowNotifications(!showNotifications)}
-              style={{ background: '#1e293b', border: 'none', color: (notifications.length > 0 || incomingRequests.length > 0) ? '#60a5fa' : '#94a3b8', padding: '8px', borderRadius: '8px', cursor: 'pointer', position: 'relative', display: 'flex', alignItems: 'center' }}
-              title="Notifications"
-            >
-              <FiBell size={16} />
-              {(notifications.length + incomingRequests.length) > 0 && (
-                <span style={{ position: 'absolute', top: -4, right: -4, backgroundColor: '#ef4444', color: '#fff', fontSize: '9px', width: '16px', height: '16px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 'bold' }}>
-                  {notifications.length + incomingRequests.length}
-                </span>
-              )}
-            </button>
-
-            {showNotifications && (
-              <div style={{ position: 'absolute', right: 0, top: '40px', width: '280px', backgroundColor: '#151c2c', border: '1px solid #1e293b', borderRadius: '16px', boxShadow: '0 8px 24px rgba(0,0,0,0.5)', zIndex: 1000, overflow: 'hidden' }}>
-                <div style={{ padding: '12px 16px', borderBottom: '1px solid #1e293b', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ fontSize: '12px', fontWeight: '700' }}>Notifications & Requests</span>
-                  <button onClick={() => setNotifications([])} style={{ background: 'none', border: 'none', color: '#60a5fa', fontSize: '11px', cursor: 'pointer' }}>Clear all</button>
-                </div>
-
-                <div style={{ maxHeight: '280px', overflowY: 'auto' }}>
-                  {incomingRequests.map(req => (
-                    <div key={req.id} style={{ padding: '12px 16px', borderBottom: '1px solid #1e293b', backgroundColor: 'rgba(37,99,235,0.1)' }}>
-                      <div style={{ fontSize: '12px', color: '#fff', fontWeight: '600', marginBottom: '6px' }}>
-                        {req.sender?.full_name || 'A user'} sent you a friend request
-                      </div>
-                      <div style={{ display: 'flex', gap: '6px' }}>
-                        <button
-                          onClick={() => handleRespondFriendRequest(req.id, 'accepted')}
-                          style={{ flex: 1, padding: '4px', backgroundColor: '#22c55e', border: 'none', borderRadius: '6px', color: '#fff', fontSize: '11px', fontWeight: '600', cursor: 'pointer' }}
-                        >
-                          Accept
-                        </button>
-                        <button
-                          onClick={() => handleRespondFriendRequest(req.id, 'declined')}
-                          style={{ flex: 1, padding: '4px', backgroundColor: '#ef4444', border: 'none', borderRadius: '6px', color: '#fff', fontSize: '11px', fontWeight: '600', cursor: 'pointer' }}
-                        >
-                          Decline
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-
-                  {notifications.map((n, i) => (
-                    <div key={i} style={{ padding: '12px 16px', borderBottom: '1px solid rgba(30,41,59,0.5)', fontSize: '12px' }}>
-                      <div style={{ color: '#fff', marginBottom: '2px' }}>{n.text}</div>
-                      <div style={{ color: '#94a3b8', fontSize: '10px' }}>{n.time}</div>
-                    </div>
-                  ))}
-
-                  {incomingRequests.length === 0 && notifications.length === 0 && (
-                    <div style={{ padding: '20px', textAlign: 'center', color: '#94a3b8', fontSize: '12px' }}>No new notifications</div>
-                  )}
-                </div>
-              </div>
+          <button
+            onClick={() => setShowNotifications((s) => !s)}
+            className="relative p-2 bg-slate-800 rounded-xl"
+            title="Notifications"
+          >
+            <FiBell />
+            {notifications.length > 0 && (
+              <span className="absolute -top-1 -right-1 bg-red-500 text-[10px] px-1 rounded-full">
+                {notifications.length}
+              </span>
             )}
-          </div>
+          </button>
 
-          <button onClick={handleSignOut} style={{ background: '#1e293b', border: 'none', color: '#94a3b8', padding: '8px', borderRadius: '8px', cursor: 'pointer' }} title="Sign Out">
-            <FiLogOut size={16} />
+          <button
+            onClick={handleInstallClick}
+            className="hidden sm:flex items-center gap-1 bg-slate-800 text-xs px-3 py-1.5 rounded-xl"
+          >
+            <FiDownload /> App
+          </button>
+
+          <button
+            onClick={handleSignOut}
+            className="p-2 bg-slate-800 hover:bg-red-900/60 rounded-xl"
+            title="Sign Out"
+          >
+            <FiLogOut />
           </button>
         </div>
       </header>
 
-      {/* MAIN CONTAINER */}
-      <main style={{ width: '100vw', maxWidth: '800px', margin: '0 auto', padding: activeTab === 'reels' ? '0' : (isMobile ? '12px' : '20px'), boxSizing: 'border-box' }}>
-        
-        {/* VIEWING OTHER USER PROFILE VIEW */}
-        {viewingUserProfile && (
-          <div style={{ backgroundColor: '#151c2c', border: isMobile ? 'none' : '1px solid #1e293b', borderRadius: isMobile ? '0px' : '16px', overflow: 'hidden', marginBottom: '20px' }}>
-            <div style={{ padding: '12px 16px', borderBottom: '1px solid #1e293b', display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <button onClick={() => setViewingUserProfile(null)} style={{ background: 'none', border: 'none', color: '#60a5fa', display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer', fontSize: '12px', fontWeight: '600' }}>
-                <FiArrowLeft /> Back
-              </button>
-              <span style={{ fontSize: '13px', fontWeight: '700', color: '#fff' }}>@{viewingUserProfile.username}'s Profile</span>
-            </div>
-
-            <div style={{ height: '140px', backgroundImage: `url(${viewingUserProfile.cover_url || 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&q=80&w=1000'})`, backgroundSize: 'cover', backgroundPosition: 'center' }}></div>
-
-            <div style={{ padding: '0 20px 24px', position: 'relative', marginTop: '-45px' }}>
-              <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', marginBottom: '14px' }}>
-                <img src={viewingUserProfile.avatar_url || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=200'} alt="avatar" style={{ width: '90px', height: '90px', borderRadius: '50%', border: '4px solid #151c2c', objectFit: 'cover' }} />
-
-                <button
-                  onClick={() => { setSelectedChatUser(viewingUserProfile); setActiveTab('chats'); setViewingUserProfile(null); }}
-                  style={{ padding: '8px 16px', backgroundColor: '#2563eb', border: 'none', borderRadius: '8px', color: '#fff', fontSize: '12px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px', fontWeight: '600' }}
-                >
-                  <FiMessageSquare /> Chat
-                </button>
-              </div>
-
-              <h2 style={{ fontSize: '18px', fontWeight: '700', color: '#fff', margin: '0 0 2px 0', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                {viewingUserProfile.full_name}
-                {viewingUserProfile.verified && <FiCheckCircle size={16} color="#3b82f6" title="Verified" />}
-              </h2>
-              <div style={{ fontSize: '12px', color: '#60a5fa', marginBottom: '10px' }}>@{viewingUserProfile.username}</div>
-              
-              <p style={{ fontSize: '13px', color: '#cbd5e1', lineHeight: '1.4', margin: '0 0 18px 0' }}>{viewingUserProfile.bio || 'LCF Member'}</p>
-            </div>
+      {/* Notifications Dropdown */}
+      {showNotifications && (
+        <div className="fixed right-4 top-16 z-40 w-72 bg-slate-900 border border-slate-700 rounded-2xl p-3 shadow-xl">
+          <div className="flex justify-between items-center mb-2">
+            <span className="text-xs font-bold">Notifications</span>
+            <button onClick={() => setShowNotifications(false)}>
+              <FiX />
+            </button>
           </div>
-        )}
-
-        {!viewingUserProfile && activeTab === 'home' && (
-          <div>
-            <div style={{ marginBottom: '20px' }}>
-              <div style={{ fontSize: '12px', color: '#94a3b8' }}>Welcome back</div>
-              <h2 style={{ fontSize: '20px', fontWeight: '700', margin: '2px 0 6px 0' }}>Hey, {currentUser?.full_name || 'lekkxygold'} 👋</h2>
-              <p style={{ fontSize: '13px', color: '#60a5fa', margin: 0 }}>Connect. Chat. Earn LCF Rewards.</p>
+          {notifications.length === 0 ? (
+            <p className="text-xs text-slate-400">No new alerts.</p>
+          ) : (
+            <div className="space-y-2 max-h-60 overflow-y-auto">
+              {notifications.map((n) => (
+                <div key={n.id} className="text-xs bg-slate-950 p-2 rounded-xl">
+                  <p>{n.text}</p>
+                  <span className="text-[10px] text-slate-500">{n.time}</span>
+                </div>
+              ))}
             </div>
+          )}
+        </div>
+      )}
 
-            {/* DAILY REWARD CLAIM BANNER */}
-            <div style={{ background: 'linear-gradient(135deg, #1e3a8a, #1d4ed8)', border: '1px solid #3b82f6', borderRadius: '16px', padding: '18px', marginBottom: '20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
+      {/* Viewing Another User's Profile Modal */}
+      {viewingUserProfile && (
+        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-5 space-y-4">
+            <div className="flex justify-between items-center">
+              <h3 className="font-bold text-lg">{viewingUserProfile.full_name}</h3>
+              <button onClick={() => setViewingUserProfile(null)}>
+                <FiX />
+              </button>
+            </div>
+            <div className="flex items-center gap-3">
+              <img
+                src={viewingUserProfile.avatar_url}
+                alt={viewingUserProfile.full_name}
+                className="w-16 h-16 rounded-full object-cover"
+              />
               <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#eab308', fontWeight: 'bold', fontSize: '14px', marginBottom: '4px' }}>
-                  <FiGift /> Daily Login Reward
-                </div>
-                <p style={{ fontSize: '12px', color: '#e2e8f0', margin: 0 }}>
-                  Claim your free <b>+5 LCF Points</b> every day (resets daily at 12:00 AM midnight)!
-                </p>
+                <p className="text-sm text-slate-400">@{viewingUserProfile.username}</p>
+                <p className="text-xs text-slate-300 mt-1">{viewingUserProfile.bio}</p>
               </div>
+            </div>
+            <div className="flex gap-2">
               <button
-                onClick={handleClaimDailyBonus}
-                style={{ padding: '10px 18px', backgroundColor: '#eab308', border: 'none', borderRadius: '8px', color: '#0f172a', fontWeight: '700', fontSize: '12px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px' }}
+                onClick={() => {
+                  setSelectedChatUser(viewingUserProfile);
+                  setViewingUserProfile(null);
+                  setActiveTab('chat');
+                }}
+                className="flex-1 bg-yellow-500 text-black font-bold py-2 rounded-xl text-sm"
               >
-                <FiCheckCircle /> Claim 5 Points
+                Message
+              </button>
+              <button
+                onClick={() => handleSendFriendRequest(viewingUserProfile)}
+                className="flex-1 bg-slate-800 py-2 rounded-xl text-sm"
+              >
+                {sentRequestMap[viewingUserProfile.id] === 'accepted'
+                  ? 'Friends'
+                  : sentRequestMap[viewingUserProfile.id] === 'pending'
+                  ? 'Requested'
+                  : 'Add Friend'}
               </button>
             </div>
-
-            {/* QUICK ACTIONS GRID */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px' }}>
-              <div onClick={() => setActiveTab('wallet')} style={{ backgroundColor: '#151c2c', border: '1px solid #1e293b', borderRadius: '16px', padding: '18px', cursor: 'pointer' }}>
-                <div style={{ color: '#eab308', marginBottom: '10px' }}><FiGift size={22} /></div>
-                <h3 style={{ fontSize: '15px', fontWeight: '600', margin: '0 0 4px 0' }}>LCF Wallet</h3>
-                <p style={{ fontSize: '12px', color: '#94a3b8', margin: 0 }}>{lcfPoints} PTS (₦{((lcfPoints / 2000) * 1000).toLocaleString()})</p>
-              </div>
-
-              <div onClick={handleCopyReferralLink} style={{ backgroundColor: '#151c2c', border: '1px solid #1e293b', borderRadius: '16px', padding: '18px', cursor: 'pointer' }}>
-                <div style={{ color: '#3b82f6', marginBottom: '10px' }}><FiShare2 size={22} /></div>
-                <h3 style={{ fontSize: '15px', fontWeight: '600', margin: '0 0 4px 0' }}>Invite & Earn</h3>
-                <p style={{ fontSize: '12px', color: '#94a3b8', margin: 0 }}>+80 Points per invite</p>
-              </div>
-
-              <div onClick={() => setActiveTab('chats')} style={{ backgroundColor: '#151c2c', border: '1px solid #1e293b', borderRadius: '16px', padding: '18px', cursor: 'pointer' }}>
-                <div style={{ color: '#3b82f6', marginBottom: '10px' }}><FiMessageSquare size={22} /></div>
-                <h3 style={{ fontSize: '15px', fontWeight: '600', margin: '0 0 4px 0' }}>Chats</h3>
-                <p style={{ fontSize: '12px', color: '#94a3b8', margin: 0 }}>Real-time private messaging</p>
-              </div>
-
-              <div onClick={() => setActiveTab('friends')} style={{ backgroundColor: '#151c2c', border: '1px solid #1e293b', borderRadius: '16px', padding: '18px', cursor: 'pointer' }}>
-                <div style={{ color: '#3b82f6', marginBottom: '10px' }}><FiUsers size={22} /></div>
-                <h3 style={{ fontSize: '15px', fontWeight: '600', margin: '0 0 4px 0' }}>Find Friends</h3>
-                <p style={{ fontSize: '12px', color: '#94a3b8', margin: 0 }}>Search community directory</p>
-              </div>
-            </div>
           </div>
+        </div>
+      )}
+
+      {/* Main Content */}
+      <main className="max-w-4xl mx-auto px-4 pt-5 grid grid-cols-1 md:grid-cols-12 gap-6">
+        {!isMobile && (
+          <aside className="md:col-span-3 space-y-2">
+            {[
+              { id: 'home', label: 'Home', icon: FiHome },
+              { id: 'reels', label: 'Reels', icon: FiVideo },
+              { id: 'chat', label: 'Messages', icon: FiMessageSquare, badge: totalUnread },
+              { id: 'friends', label: 'Friends', icon: FiUsers, badge: incomingRequests.length },
+              { id: 'profile', label: 'Profile', icon: FiUser },
+            ].map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => setActiveTab(item.id)}
+                  className={`w-full flex items-center justify-between px-4 py-3 rounded-xl text-sm font-medium ${
+                    activeTab === item.id
+                      ? 'bg-yellow-500 text-black font-bold'
+                      : 'bg-slate-900 text-slate-300 hover:bg-slate-800'
+                  }`}
+                >
+                  <span className="flex items-center gap-3">
+                    <Icon /> {item.label}
+                  </span>
+                  {item.badge > 0 && (
+                    <span className="bg-red-500 text-white text-[10px] px-1.5 py-0.5 rounded-full">
+                      {item.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </aside>
         )}
 
-        {!viewingUserProfile && activeTab === 'wallet' && (
-          <div>
-            <div style={{ marginBottom: '18px' }}>
-              <h2 style={{ fontSize: '18px', fontWeight: '700', margin: '0 0 4px 0' }}>LCF Points Wallet</h2>
-              <p style={{ fontSize: '12px', color: '#94a3b8', margin: 0 }}>Earn points daily and convert them into Naira payouts.</p>
-            </div>
-
-            {/* WALLET BALANCE CARD */}
-            <div style={{ backgroundColor: '#151c2c', border: '1px solid #1e293b', borderRadius: '16px', padding: '24px', marginBottom: '20px', textAlign: 'center' }}>
-              <div style={{ fontSize: '12px', color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '6px' }}>Total Earned Balance</div>
-              <div style={{ fontSize: '36px', fontWeight: '800', color: '#eab308', marginBottom: '4px' }}>{lcfPoints} <span style={{ fontSize: '18px' }}>PTS</span></div>
-              <div style={{ fontSize: '16px', color: '#22c55e', fontWeight: '600', marginBottom: '20px' }}>
-                ≈ ₦{((lcfPoints / 2000) * 1000).toLocaleString()} Naira
-              </div>
-
-              <div style={{ display: 'flex', gap: '10px', justifyContent: 'center' }}>
-                <button
-                  onClick={handleClaimDailyBonus}
-                  style={{ padding: '10px 16px', backgroundColor: '#2563eb', border: 'none', borderRadius: '8px', color: '#fff', fontSize: '12px', fontWeight: '600', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px' }}
-                >
-                  <FiGift /> Claim Daily +5 PTS
-                </button>
-                <button
-                  onClick={() => setShowWithdrawModal(true)}
-                  style={{ padding: '10px 16px', backgroundColor: '#22c55e', border: 'none', borderRadius: '8px', color: '#fff', fontSize: '12px', fontWeight: '600', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px' }}
-                >
-                  <FiCreditCard /> Withdraw Payout
-                </button>
-              </div>
-            </div>
-
-            {/* EARNING RULES CARD */}
-            <div style={{ backgroundColor: '#151c2c', border: '1px solid #1e293b', borderRadius: '16px', padding: '18px', marginBottom: '20px' }}>
-              <h3 style={{ fontSize: '14px', fontWeight: '700', margin: '0 0 12px 0', color: '#60a5fa' }}>⚡ Points & Earnings Conversion Table</h3>
-              
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', fontSize: '12px', color: '#cbd5e1' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 14px', backgroundColor: '#0f172a', borderRadius: '8px' }}>
-                  <span>🎁 Daily Sign-In Bonus (Midnight Reset)</span>
-                  <span style={{ color: '#eab308', fontWeight: '700' }}>+5 Points / day</span>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 14px', backgroundColor: '#0f172a', borderRadius: '8px' }}>
-                  <span>🤝 Friend Invitation Bonus</span>
-                  <span style={{ color: '#eab308', fontWeight: '700' }}>+80 Points / invite</span>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 14px', backgroundColor: '#0f172a', borderRadius: '8px' }}>
-                  <span>🔂 Conversion Rate</span>
-                  <span style={{ color: '#22c55e', fontWeight: '700' }}>2,000 Points = ₦1,000 Naira</span>
-                </div>
-              </div>
-            </div>
-
-            {/* REFERRAL INVITE CARD */}
-            <div style={{ backgroundColor: '#151c2c', border: '1px solid #1e293b', borderRadius: '16px', padding: '18px' }}>
-              <h3 style={{ fontSize: '14px', fontWeight: '700', margin: '0 0 6px 0', color: '#fff' }}>Invite Friends & Earn +80 Points</h3>
-              <p style={{ fontSize: '12px', color: '#94a3b8', margin: '0 0 14px 0' }}>Share your unique referral link to earn 80 LCF points for every new user who registers.</p>
-              
-              <div style={{ display: 'flex', gap: '8px' }}>
-                <input
-                  type="text"
-                  readOnly
-                  value={`${window.location.origin}/?ref=${currentUser?.username || 'user'}`}
-                  style={{ flex: 1, padding: '10px', backgroundColor: '#0f172a', border: '1px solid #1e293b', borderRadius: '8px', color: '#94a3b8', fontSize: '11px', outline: 'none' }}
-                />
-                <button
-                  onClick={handleCopyReferralLink}
-                  style={{ padding: '10px 16px', backgroundColor: copiedLink ? '#22c55e' : '#2563eb', border: 'none', borderRadius: '8px', color: '#fff', fontSize: '12px', fontWeight: '600', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px' }}
-                >
-                  {copiedLink ? <FiCheck /> : <FiCopy />} {copiedLink ? 'Copied!' : 'Copy Link'}
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {!viewingUserProfile && activeTab === 'feed' && (
-          <div>
-            <div style={{ backgroundColor: '#151c2c', border: '1px solid #1e293b', borderRadius: isMobile ? '0px' : '16px', padding: '16px', marginBottom: '16px' }}>
-              <div style={{ display: 'flex', gap: '12px' }}>
-                <img src={currentUser?.avatar_url} alt="avatar" style={{ width: '40px', height: '40px', borderRadius: '50%', objectFit: 'cover' }} />
+        <section className={isMobile ? 'col-span-1' : 'md:col-span-9'}>
+          {/* HOME TAB */}
+          {activeTab === 'home' && (
+            <div className="space-y-5">
+              <form
+                onSubmit={handleCreatePost}
+                className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3"
+              >
                 <textarea
-                  rows={2}
+                  rows={3}
+                  placeholder="Share an update with LCF Hub..."
                   value={newPostText}
                   onChange={(e) => setNewPostText(e.target.value)}
-                  placeholder="What's on your mind? Share to LCF..."
-                  style={{ width: '100%', backgroundColor: 'transparent', border: 'none', color: '#fff', fontSize: '13px', outline: 'none', resize: 'none' }}
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-sm focus:outline-none focus:border-yellow-500"
                 />
+                {newPostImageUrl && (
+                  <div className="relative">
+                    <img
+                      src={newPostImageUrl}
+                      alt="Preview"
+                      className="w-full max-h-60 object-cover rounded-xl"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setNewPostImageUrl('')}
+                      className="absolute top-2 right-2 bg-black/70 p-1.5 rounded-full"
+                    >
+                      <FiX />
+                    </button>
+                  </div>
+                )}
+                <div className="flex justify-between items-center">
+                  <label className="flex items-center gap-2 text-xs text-yellow-400 cursor-pointer">
+                    <FiImage /> Photo
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => handleDeviceFileUpload(e, 'newPostImageBase64')}
+                    />
+                  </label>
+                  <button
+                    type="submit"
+                    disabled={uploadingMedia}
+                    className="bg-yellow-500 hover:bg-yellow-600 text-black font-bold px-4 py-2 rounded-xl text-xs"
+                  >
+                    Post
+                  </button>
+                </div>
+              </form>
+
+              {posts.map((post) => {
+                const comments = postCommentsMap[post.id] || [];
+                const isOpen = openCommentsPostId === post.id;
+                return (
+                  <article
+                    key={post.id}
+                    className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3"
+                  >
+                    <div className="flex items-center justify-between">
+                      <button
+                        onClick={() => handleViewCreatorProfile(post.user_id, post.author_name)}
+                        className="flex items-center gap-2.5 text-left"
+                      >
+                        <img
+                          src={
+                            post.author_avatar ||
+                            'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=200'
+                          }
+                          alt={post.author_name}
+                          className="w-9 h-9 rounded-full object-cover"
+                        />
+                        <div>
+                          <p className="text-sm font-semibold">{post.author_name}</p>
+                          <p className="text-[11px] text-slate-400">
+                            {formatTimeAgo(post.created_at)}
+                          </p>
+                        </div>
+                      </button>
+                    </div>
+
+                    {post.content && <p className="text-sm text-slate-200">{post.content}</p>}
+                    {post.image_url && (
+                      <img
+                        src={post.image_url}
+                        alt="Post media"
+                        loading="lazy"
+                        className="w-full max-h-96 object-cover rounded-xl"
+                      />
+                    )}
+
+                    <div className="flex items-center gap-5 pt-2 border-t border-slate-800 text-xs text-slate-300">
+                      <button
+                        onClick={() => handleToggleLike(post)}
+                        className={`flex items-center gap-1.5 ${
+                          likedPostsMap[post.id] ? 'text-rose-500 font-bold' : ''
+                        }`}
+                      >
+                        <FiHeart /> {post.likes || 0}
+                      </button>
+                      <button
+                        onClick={() => setOpenCommentsPostId(isOpen ? null : post.id)}
+                        className="flex items-center gap-1.5"
+                      >
+                        <FiMessageCircle /> {comments.length}
+                      </button>
+                      <button
+                        onClick={() => handleSharePost(post)}
+                        className="flex items-center gap-1.5"
+                      >
+                        <FiShare2 /> Share
+                      </button>
+                    </div>
+
+                    {isOpen && (
+                      <div className="space-y-2 pt-2 border-t border-slate-800">
+                        {comments.map((c) => (
+                          <div key={c.id} className="bg-slate-950 rounded-xl p-2.5 text-xs">
+                            <span className="font-semibold text-yellow-400">{c.user_name}: </span>
+                            <span>{c.comment}</span>
+                            <button
+                              onClick={() =>
+                                setActiveReplyCommentId(
+                                  activeReplyCommentId === c.id ? null : c.id
+                                )
+                              }
+                              className="block text-[10px] text-slate-400 mt-1"
+                            >
+                              Reply
+                            </button>
+                            {activeReplyCommentId === c.id && (
+                              <div className="flex gap-2 mt-1.5">
+                                <input
+                                  type="text"
+                                  placeholder="Write a reply..."
+                                  value={replyInputMap[c.id] || ''}
+                                  onChange={(e) =>
+                                    setReplyInputMap((prev) => ({
+                                      ...prev,
+                                      [c.id]: e.target.value,
+                                    }))
+                                  }
+                                  className="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs"
+                                />
+                                <button
+                                  onClick={() => handleAddComment(post.id, c.id)}
+                                  className="bg-yellow-500 text-black font-bold px-2.5 rounded-lg text-xs"
+                                >
+                                  Send
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                        <div className="flex gap-2">
+                          <input
+                            type="text"
+                            placeholder="Add a comment..."
+                            value={commentInputMap[post.id] || ''}
+                            onChange={(e) =>
+                              setCommentInputMap((prev) => ({
+                                ...prev,
+                                [post.id]: e.target.value,
+                              }))
+                            }
+                            className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs"
+                          />
+                          <button
+                            onClick={() => handleAddComment(post.id)}
+                            className="bg-yellow-500 text-black font-bold px-3 py-1.5 rounded-xl text-xs"
+                          >
+                            Send
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          )}
+
+          {/* REELS TAB */}
+          {activeTab === 'reels' && (
+            <div className="space-y-4">
+              <div className="flex justify-between items-center">
+                <h2 className="text-lg font-bold">Reels</h2>
+                <button
+                  onClick={() => setIsCreatingReel((v) => !v)}
+                  className="flex items-center gap-1 bg-yellow-500 text-black font-bold px-3 py-1.5 rounded-xl text-xs"
+                >
+                  <FiPlus /> {isCreatingReel ? 'Close' : 'Create Reel'}
+                </button>
               </div>
 
-              {newPostImageBase64 && (
-                <div style={{ position: 'relative', marginTop: '10px' }}>
-                  <img src={newPostImageBase64} alt="preview" style={{ width: '100%', maxHeight: '220px', objectFit: 'cover', borderRadius: '12px' }} />
-                  <button onClick={() => setNewPostImageBase64(null)} style={{ position: 'absolute', top: 8, right: 8, backgroundColor: 'rgba(0,0,0,0.7)', border: 'none', color: '#fff', borderRadius: '50%', padding: '6px', cursor: 'pointer' }}>
-                    <FiX size={14} />
+              {isCreatingReel && (
+                <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+                  <input
+                    type="text"
+                    placeholder="Reel caption..."
+                    value={newReelTitle}
+                    onChange={(e) => setNewReelTitle(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm"
+                  />
+                  <input
+                    type="file"
+                    accept="video/*,image/*"
+                    onChange={(e) => handleDeviceFileUpload(e, 'newReelMediaBase64')}
+                    className="text-xs text-slate-300"
+                  />
+                  {newReelMediaUrl && (
+                    <p className="text-xs text-emerald-400">Media ready on Cloudinary.</p>
+                  )}
+                  <button
+                    onClick={handlePublishReel}
+                    disabled={uploadingMedia}
+                    className="bg-yellow-500 text-black font-bold px-4 py-2 rounded-xl text-xs"
+                  >
+                    Publish Reel
                   </button>
                 </div>
               )}
 
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '12px', paddingTop: '12px', borderTop: '1px solid #1e293b' }}>
-                <label style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#60a5fa', fontSize: '12px', cursor: 'pointer' }}>
-                  <FiImage size={16} /> Photo
-                  <input type="file" accept="image/*" onChange={(e) => handleDeviceFileUpload(e, 'newPostImageBase64')} style={{ display: 'none' }} />
-                </label>
-
-                <button onClick={handleCreatePost} style={{ padding: '8px 18px', backgroundColor: '#2563eb', border: 'none', borderRadius: '20px', color: '#fff', fontSize: '12px', fontWeight: '600', cursor: 'pointer' }}>
-                  Post
-                </button>
-              </div>
-            </div>
-
-            {posts.map(post => {
-              const comments = postCommentsMap[post.id] || [];
-              const isCommentsOpen = openCommentsPostId === post.id;
-              const parentComments = comments.filter(c => !c.parent_id);
-              const isLiked = likedPostsMap[post.id];
-
-              return (
-                <div key={post.id} style={{ backgroundColor: '#151c2c', border: isMobile ? 'none' : '1px solid #1e293b', borderBottom: '1px solid #1e293b', borderRadius: isMobile ? '0px' : '16px', padding: '18px', marginBottom: '16px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'between', marginBottom: '12px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: 1 }}>
-                      <img
-                        src={post.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=200'}
-                        alt="u"
-                        onClick={() => handleViewCreatorProfile(post.user_id, post.username)}
-                        style={{ width: '40px', height: '40px', borderRadius: '50%', objectFit: 'cover', cursor: 'pointer' }}
-                      />
-                      <div>
-                        <div
-                          onClick={() => handleViewCreatorProfile(post.user_id, post.username)}
-                          style={{ fontSize: '13px', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '4px', cursor: 'pointer', color: '#fff' }}
-                        >
-                          {post.user_name}
-                          {post.verified && <FiCheckCircle size={13} color="#3b82f6" title="Verified" />}
-                        </div>
-                        <div style={{ fontSize: '11px', color: '#94a3b8' }}>@{post.username} • {formatTimeAgo(post.created_at)}</div>
-                      </div>
-                    </div>
-                  </div>
-
-                  <p style={{ fontSize: '13px', lineHeight: '1.5', color: '#e2e8f0', margin: '0 0 12px 0' }}>{post.content}</p>
-
-                  {post.image && (
-                    <img src={post.image} alt="media" style={{ width: '100%', maxHeight: '380px', objectFit: 'cover', borderRadius: '12px', marginBottom: '12px' }} />
-                  )}
-
-                  <div style={{ display: 'flex', gap: '20px', borderTop: '1px solid #1e293b', paddingTop: '12px', color: '#94a3b8', fontSize: '12px' }}>
-                    <button onClick={() => handleToggleLike(post)} style={{ background: 'none', border: 'none', color: isLiked ? '#ef4444' : '#94a3b8', display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
-                      <FiHeart fill={isLiked ? '#ef4444' : 'none'} size={15} /> {post.likes || 0}
-                    </button>
-                    <button onClick={() => setOpenCommentsPostId(isCommentsOpen ? null : post.id)} style={{ background: 'none', border: 'none', color: '#94a3b8', display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
-                      <FiMessageCircle size={15} /> {comments.length}
-                    </button>
-                    <button onClick={() => handleSharePost(post)} style={{ background: 'none', border: 'none', color: '#94a3b8', display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer', marginLeft: 'auto' }}>
-                      <FiShare2 size={15} /> Share
-                    </button>
-                  </div>
-
-                  {isCommentsOpen && (
-                    <div style={{ marginTop: '14px', paddingTop: '14px', borderTop: '1px solid #1e293b' }}>
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '14px', maxHeight: '250px', overflowY: 'auto' }}>
-                        {parentComments.map(c => {
-                          const replies = comments.filter(r => r.parent_id === c.id);
-                          const isReplying = activeReplyCommentId === c.id;
-
-                          return (
-                            <div key={c.id} style={{ backgroundColor: '#0f172a', padding: '10px 14px', borderRadius: '10px', fontSize: '12px' }}>
-                              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '2px' }}>
-                                <span style={{ fontWeight: '600', color: '#60a5fa' }}>{c.user_name}</span>
-                                <span style={{ fontSize: '10px', color: '#94a3b8' }}>{formatTimeAgo(c.created_at)}</span>
-                              </div>
-                              <div style={{ color: '#e2e8f0', marginBottom: '6px' }}>{c.comment}</div>
-
-                              <button
-                                onClick={() => setActiveReplyCommentId(isReplying ? null : c.id)}
-                                style={{ background: 'none', border: 'none', color: '#60a5fa', fontSize: '11px', cursor: 'pointer', padding: 0, display: 'flex', alignItems: 'center', gap: '4px' }}
-                              >
-                                <FiCornerDownRight size={11} /> Reply
-                              </button>
-
-                              {replies.length > 0 && (
-                                <div style={{ marginTop: '8px', paddingLeft: '14px', borderLeft: '2px solid #1e293b', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                                  {replies.map(rep => (
-                                    <div key={rep.id} style={{ fontSize: '11px' }}>
-                                      <span style={{ fontWeight: '600', color: '#38bdf8', marginRight: '6px' }}>{rep.user_name}:</span>
-                                      <span style={{ color: '#cbd5e1' }}>{rep.comment}</span>
-                                    </div>
-                                  ))}
-                                </div>
-                              )}
-
-                              {isReplying && (
-                                <div style={{ display: 'flex', gap: '6px', marginTop: '8px' }}>
-                                  <input
-                                    type="text"
-                                    placeholder={`Reply to ${c.user_name}...`}
-                                    value={replyInputMap[c.id] || ''}
-                                    onChange={(e) => setReplyInputMap({ ...replyInputMap, [c.id]: e.target.value })}
-                                    style={{ flex: 1, padding: '10px 12px', backgroundColor: '#1e293b', border: '1px solid #334155', borderRadius: '8px', color: '#fff', fontSize: '12px', outline: 'none' }}
-                                  />
-                                  <button
-                                    onClick={() => handleAddComment(post.id, c.id)}
-                                    style={{ padding: '8px 14px', backgroundColor: '#2563eb', border: 'none', borderRadius: '8px', color: '#fff', fontSize: '11px', fontWeight: '600', cursor: 'pointer' }}
-                                  >
-                                    Send
-                                  </button>
-                                </div>
-                              )}
-                            </div>
-                          );
-                        })}
-                        {parentComments.length === 0 && (
-                          <div style={{ textAlign: 'center', color: '#94a3b8', fontSize: '12px', padding: '10px' }}>No comments yet.</div>
-                        )}
-                      </div>
-
-                      <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                        <input
-                          type="text"
-                          placeholder="Write a comment..."
-                          value={commentInputMap[post.id] || ''}
-                          onChange={(e) => setCommentInputMap({ ...commentInputMap, [post.id]: e.target.value })}
-                          style={{ flex: 1, padding: '12px 14px', backgroundColor: '#0f172a', border: '1px solid #334155', borderRadius: '8px', color: '#fff', fontSize: '12px', outline: 'none' }}
-                        />
-                        <button onClick={() => handleAddComment(post.id)} style={{ padding: '12px 18px', backgroundColor: '#2563eb', border: 'none', borderRadius: '8px', color: '#fff', fontSize: '12px', fontWeight: '600', cursor: 'pointer' }}>
-                          Comment
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        {/* REELS TAB */}
-        {!viewingUserProfile && activeTab === 'reels' && (
-          <div style={{ position: 'relative', width: '100vw', height: 'calc(100vh - 60px)', backgroundColor: '#000', overflow: 'hidden' }}>
-            <div style={{ position: 'absolute', top: 12, right: 12, zIndex: 50 }}>
-              <button onClick={() => setIsCreatingReel(true)} style={{ padding: '8px 16px', backgroundColor: 'rgba(37,99,235,0.85)', backdropFilter: 'blur(8px)', border: 'none', borderRadius: '20px', color: '#fff', fontSize: '12px', fontWeight: '600', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <FiPlus /> Upload Reel
-              </button>
-            </div>
-
-            {isCreatingReel && (
-              <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(0,0,0,0.9)', zIndex: 100, padding: '20px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <div style={{ backgroundColor: '#151c2c', border: '1px solid #1e293b', borderRadius: '16px', padding: '20px', width: '100%', maxWidth: '400px' }}>
-                  <h3 style={{ fontSize: '16px', fontWeight: '700', marginBottom: '12px', color: '#fff' }}>Upload Short Reel</h3>
-                  <input
-                    type="text"
-                    placeholder="Caption / description..."
-                    value={newReelTitle}
-                    onChange={(e) => setNewReelTitle(e.target.value)}
-                    style={{ width: '100%', padding: '12px', backgroundColor: '#0f172a', border: '1px solid #1e293b', borderRadius: '8px', color: '#fff', fontSize: '12px', marginBottom: '12px', boxSizing: 'border-box' }}
-                  />
-
-                  <div style={{ marginBottom: '16px' }}>
-                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '10px 16px', backgroundColor: '#1e293b', border: '1px solid #3b82f6', borderRadius: '8px', color: '#60a5fa', fontSize: '12px', fontWeight: '600', cursor: 'pointer' }}>
-                      <FiVideo size={16} /> Choose Video or Photo
-                      <input type="file" accept="video/*,image/*" onChange={(e) => handleDeviceFileUpload(e, 'newReelMediaBase64')} style={{ display: 'none' }} />
-                    </label>
-                    {newReelMediaBase64 && <div style={{ marginTop: '6px', fontSize: '11px', color: '#22c55e' }}>Media attached!</div>}
-                  </div>
-
-                  <div style={{ display: 'flex', gap: '10px' }}>
-                    <button onClick={handlePublishReel} style={{ flex: 1, padding: '10px', backgroundColor: '#2563eb', border: 'none', borderRadius: '8px', color: '#fff', fontSize: '12px', fontWeight: '600', cursor: 'pointer' }}>Publish</button>
-                    <button onClick={() => setIsCreatingReel(false)} style={{ flex: 1, padding: '10px', backgroundColor: '#1e293b', border: 'none', borderRadius: '8px', color: '#94a3b8', fontSize: '12px', cursor: 'pointer' }}>Cancel</button>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            <div
-              onScroll={(e) => {
-                const container = e.currentTarget;
-                const scrollTop = container.scrollTop;
-                const height = container.clientHeight;
-                const index = Math.round(scrollTop / height);
-                if (reels[index] && reels[index].id !== activeReelId) {
-                  setActiveReelId(reels[index].id);
-                }
-              }}
-              style={{ height: '100%', width: '100%', overflowY: 'scroll', scrollSnapType: 'y mandatory', scrollbarWidth: 'none' }}
-            >
-              {reels.map(reel => {
-                const isMyReel = reel.user_id === session?.user?.id;
-                const isLiked = likedReelsMap[reel.id];
-                const likesCount = reel.likes || 0;
-                const isCurrentActive = activeReelId === reel.id;
-                const isMuted = mutedReelsMap[reel.id] ?? !isCurrentActive;
-                const comments = reelCommentsMap[reel.id] || [];
-                const parentReelComments = comments.filter(c => !c.parent_id);
-                const isCommentsOpen = openReelCommentsId === reel.id;
-
+              {reels.map((reel) => {
+                const isMuted = mutedReelsMap[reel.id] ?? true;
+                const rComments = reelCommentsMap[reel.id] || [];
+                const showComments = openReelCommentsId === reel.id;
                 return (
-                  <div key={reel.id} style={{ position: 'relative', width: '100%', height: '100%', backgroundColor: '#000', scrollSnapAlign: 'start', scrollSnapStop: 'always' }}>
-                    {reel.isvideo ? (
-                      <video
-                        src={reel.url}
-                        controls={false}
-                        autoPlay
-                        playsInline
-                        muted={isMuted}
-                        loop
-                        onPlay={() => setActiveReelId(reel.id)}
-                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                      />
-                    ) : (
-                      <img src={reel.url} alt="reel" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                    )}
-
-                    {/* SOUND MUTE / UNMUTE TOGGLE BUTTON */}
-                    {reel.isvideo && (
-                      <button onClick={() => handleToggleReelSound(reel.id)} style={{ position: 'absolute', top: 16, left: 16, backgroundColor: 'rgba(0,0,0,0.5)', border: 'none', borderRadius: '50%', width: '36px', height: '36px', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', zIndex: 40 }}>
-                        {isMuted ? <FiVolumeX size={18} /> : <FiVolume2 size={18} />}
-                      </button>
-                    )}
-
-                    {/* RIGHT TIKTOK ACTION SIDEBAR */}
-                    <div style={{ position: 'absolute', right: 16, bottom: 90, display: 'flex', flexDirection: 'column', gap: '20px', alignItems: 'center', zIndex: 40 }}>
-                      <div
-                        onClick={() => handleViewCreatorProfile(reel.user_id, reel.user)}
-                        style={{ position: 'relative', marginBottom: '8px', cursor: 'pointer' }}
-                      >
-                        <img src={currentUser?.avatar_url || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=200'} alt="creator" style={{ width: '48px', height: '48px', borderRadius: '50%', border: '2px solid #fff', objectFit: 'cover' }} />
-                      </div>
-
-                      {/* LIKE BUTTON */}
-                      <button onClick={() => handleToggleReelLike(reel)} style={{ background: 'none', border: 'none', display: 'flex', flexDirection: 'column', alignItems: 'center', color: isLiked ? '#ef4444' : '#fff', cursor: 'pointer' }}>
-                        <div style={{ backgroundColor: 'rgba(0,0,0,0.4)', backdropFilter: 'blur(10px)', padding: '12px', borderRadius: '50%' }}>
-                          <FiHeart size={26} fill={isLiked ? '#ef4444' : 'none'} />
-                        </div>
-                        <span style={{ fontSize: '12px', fontWeight: '700', marginTop: '4px', textShadow: '0 1px 3px rgba(0,0,0,0.8)' }}>
-                          {likesCount}
-                        </span>
-                      </button>
-
-                      {/* COMMENTS BUTTON */}
-                      <button onClick={() => setOpenReelCommentsId(isCommentsOpen ? null : reel.id)} style={{ background: 'none', border: 'none', display: 'flex', flexDirection: 'column', alignItems: 'center', color: '#fff', cursor: 'pointer' }}>
-                        <div style={{ backgroundColor: 'rgba(0,0,0,0.4)', backdropFilter: 'blur(10px)', padding: '12px', borderRadius: '50%' }}>
-                          <FiMessageCircle size={26} />
-                        </div>
-                        <span style={{ fontSize: '12px', fontWeight: '700', marginTop: '4px', textShadow: '0 1px 3px rgba(0,0,0,0.8)' }}>
-                          {comments.length}
-                        </span>
-                      </button>
-
-                      {/* SHARE BUTTON */}
-                      <button onClick={() => handleSharePost({ content: reel.title })} style={{ background: 'none', border: 'none', display: 'flex', flexDirection: 'column', alignItems: 'center', color: '#fff', cursor: 'pointer' }}>
-                        <div style={{ backgroundColor: 'rgba(0,0,0,0.4)', backdropFilter: 'blur(10px)', padding: '12px', borderRadius: '50%' }}>
-                          <FiShare2 size={26} />
-                        </div>
-                        <span style={{ fontSize: '12px', fontWeight: '700', marginTop: '4px', textShadow: '0 1px 3px rgba(0,0,0,0.8)' }}>
-                          Share
-                        </span>
-                      </button>
-
-                      {isMyReel && (
-                        <button onClick={() => handleDeleteReel(reel.id)} style={{ background: 'none', border: 'none', display: 'flex', flexDirection: 'column', alignItems: 'center', color: '#ef4444', cursor: 'pointer' }}>
-                          <div style={{ backgroundColor: 'rgba(239,68,68,0.2)', backdropFilter: 'blur(10px)', padding: '10px', borderRadius: '50%' }}>
-                            <FiTrash2 size={20} />
-                          </div>
+                  <div
+                    key={reel.id}
+                    className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3"
+                  >
+                    <div className="flex justify-between items-center">
+                      <span className="text-sm font-semibold">@{reel.user} — {reel.title}</span>
+                      {reel.user_id === session.user.id && (
+                        <button
+                          onClick={() => handleDeleteReel(reel.id)}
+                          className="text-red-400 hover:text-red-300"
+                        >
+                          <FiTrash2 />
                         </button>
                       )}
                     </div>
 
-                    {/* BOTTOM TEXT CAPTION */}
-                    <div style={{ position: 'absolute', bottom: 80, left: 16, right: 80, zIndex: 40, pointerEvents: 'none', textShadow: '0 1px 4px rgba(0,0,0,0.9)' }}>
-                      <div
-                        onClick={() => handleViewCreatorProfile(reel.user_id, reel.user)}
-                        style={{ fontSize: '15px', fontWeight: '700', color: '#fff', marginBottom: '6px', pointerEvents: 'auto', display: 'inline-block', cursor: 'pointer' }}
-                      >
-                        @{reel.user}
+                    {reel.isvideo ? (
+                      <div className="relative">
+                        <video
+                          src={reel.url}
+                          controls
+                          muted={isMuted}
+                          playsInline
+                          preload="metadata"
+                          className="w-full max-h-[420px] rounded-xl bg-black object-cover"
+                        />
+                        <button
+                          onClick={() => handleToggleReelSound(reel.id)}
+                          className="absolute bottom-3 right-3 bg-black/70 p-2 rounded-full"
+                        >
+                          {isMuted ? <FiVolumeX /> : <FiVolume2 />}
+                        </button>
                       </div>
-                      <div style={{ fontSize: '13px', color: '#f1f5f9', lineHeight: '1.4' }}>{reel.title}</div>
+                    ) : (
+                      <img
+                        src={reel.url}
+                        alt={reel.title}
+                        loading="lazy"
+                        className="w-full max-h-[420px] rounded-xl object-cover"
+                      />
+                    )}
+
+                    <div className="flex items-center gap-4 text-xs">
+                      <button
+                        onClick={() => handleToggleReelLike(reel)}
+                        className={`flex items-center gap-1 ${
+                          likedReelsMap[reel.id] ? 'text-rose-500 font-bold' : ''
+                        }`}
+                      >
+                        <FiHeart /> {reel.likes || 0}
+                      </button>
+                      <button
+                        onClick={() =>
+                          setOpenReelCommentsId(showComments ? null : reel.id)
+                        }
+                        className="flex items-center gap-1"
+                      >
+                        <FiMessageCircle /> {rComments.length}
+                      </button>
                     </div>
 
-                    {/* REEL COMMENTS BOTTOM SHEET DRAWER */}
-                    {isCommentsOpen && (
-                      <div style={{ position: 'fixed', bottom: 0, left: 0, right: 0, height: '65vh', backgroundColor: '#151c2c', borderTopLeftRadius: '24px', borderTopRightRadius: '24px', zIndex: 200, display: 'flex', flexDirection: 'column', boxShadow: '0 -10px 30px rgba(0,0,0,0.8)', pointerEvents: 'auto', boxSizing: 'border-box' }}>
-                        <div style={{ padding: '14px 20px', borderBottom: '1px solid #1e293b', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0 }}>
-                          <h4 style={{ fontSize: '15px', fontWeight: '700', margin: 0, color: '#fff' }}>Comments ({comments.length})</h4>
-                          <button onClick={() => setOpenReelCommentsId(null)} style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', padding: '6px' }}><FiX size={20} /></button>
-                        </div>
-
-                        <div style={{ flex: 1, overflowY: 'auto', padding: '16px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                          {parentReelComments.map(c => {
-                            const replies = comments.filter(r => r.parent_id === c.id);
-                            const isReplying = activeReelReplyId === c.id;
-
-                            return (
-                              <div key={c.id} style={{ backgroundColor: '#0f172a', padding: '12px 14px', borderRadius: '12px', fontSize: '12px' }}>
-                                <div style={{ fontWeight: '600', color: '#60a5fa', marginBottom: '4px' }}>{c.user_name}</div>
-                                <div style={{ color: '#e2e8f0', marginBottom: '8px', lineHeight: '1.4' }}>{c.comment}</div>
-
-                                <button
-                                  onClick={() => setActiveReelReplyId(isReplying ? null : c.id)}
-                                  style={{ background: 'none', border: 'none', color: '#60a5fa', fontSize: '11px', cursor: 'pointer', padding: 0, display: 'flex', alignItems: 'center', gap: '4px', fontWeight: '600' }}
-                                >
-                                  <FiCornerDownRight size={11} /> Reply
-                                </button>
-
-                                {replies.length > 0 && (
-                                  <div style={{ marginTop: '8px', paddingLeft: '14px', borderLeft: '2px solid #1e293b', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                                    {replies.map(rep => (
-                                      <div key={rep.id} style={{ fontSize: '11px' }}>
-                                        <span style={{ fontWeight: '600', color: '#38bdf8', marginRight: '6px' }}>{rep.user_name}:</span>
-                                        <span style={{ color: '#cbd5e1' }}>{rep.comment}</span>
-                                      </div>
-                                    ))}
-                                  </div>
-                                )}
-
-                                {isReplying && (
-                                  <div style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
-                                    <input
-                                      type="text"
-                                      placeholder={`Reply to ${c.user_name}...`}
-                                      value={reelReplyInput}
-                                      onChange={(e) => setReelReplyInput(e.target.value)}
-                                      style={{ flex: 1, padding: '10px 14px', backgroundColor: '#1e293b', border: '1px solid #334155', borderRadius: '8px', color: '#fff', fontSize: '12px', outline: 'none' }}
-                                    />
-                                    <button
-                                      onClick={() => handleAddReelComment(reel.id, c.id)}
-                                      style={{ padding: '8px 16px', backgroundColor: '#2563eb', border: 'none', borderRadius: '8px', color: '#fff', fontSize: '12px', fontWeight: '600', cursor: 'pointer' }}
-                                    >
-                                      Send
-                                    </button>
-                                  </div>
-                                )}
-                              </div>
-                            );
-                          })}
-                          {parentReelComments.length === 0 && (
-                            <div style={{ textAlign: 'center', color: '#94a3b8', padding: '40px 20px', fontSize: '13px' }}>No comments yet. Be the first to comment!</div>
-                          )}
-                        </div>
-
-                        <div style={{ padding: '12px 16px', backgroundColor: '#151c2c', borderTop: '1px solid #1e293b', display: 'flex', gap: '10px', alignItems: 'center', flexShrink: 0, paddingBottom: '24px' }}>
+                    {showComments && (
+                      <div className="space-y-2 pt-2 border-t border-slate-800">
+                        {rComments.map((c) => (
+                          <div key={c.id} className="bg-slate-950 rounded-xl p-2 text-xs">
+                            <span className="font-semibold text-yellow-400">{c.user_name}: </span>
+                            <span>{c.comment}</span>
+                          </div>
+                        ))}
+                        <div className="flex gap-2">
                           <input
                             type="text"
-                            placeholder="Add a comment..."
+                            placeholder="Comment on reel..."
                             value={reelCommentInput}
                             onChange={(e) => setReelCommentInput(e.target.value)}
-                            style={{ flex: 1, padding: '12px 16px', backgroundColor: '#0f172a', border: '1px solid #334155', borderRadius: '10px', color: '#fff', fontSize: '13px', outline: 'none' }}
+                            className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs"
                           />
-                          <button onClick={() => handleAddReelComment(reel.id)} style={{ padding: '12px 20px', backgroundColor: '#2563eb', border: 'none', borderRadius: '10px', color: '#fff', fontSize: '13px', fontWeight: '600', cursor: 'pointer' }}>
-                            Post
+                          <button
+                            onClick={() => handleAddReelComment(reel.id)}
+                            className="bg-yellow-500 text-black font-bold px-3 py-1.5 rounded-xl text-xs"
+                          >
+                            Send
                           </button>
                         </div>
                       </div>
@@ -1917,203 +1755,154 @@ export default function App() {
                 );
               })}
             </div>
-          </div>
-        )}
+          )}
 
-        {/* CHATS TAB */}
-        {!viewingUserProfile && activeTab === 'chats' && (
-          <div style={{ backgroundColor: '#151c2c', border: isMobile ? 'none' : '1px solid #1e293b', borderRadius: isMobile ? '0px' : '16px', height: isMobile ? 'calc(100vh - 130px)' : '580px', display: 'grid', gridTemplateColumns: isMobile && selectedChatUser ? '1fr' : (isMobile ? '1fr' : '280px 1fr'), overflow: 'hidden', position: 'relative' }}>
-            <div style={{ borderRight: '1px solid #1e293b', backgroundColor: '#0f172a', padding: '12px', display: isMobile && selectedChatUser ? 'none' : 'block', overflowY: 'auto' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-                <h3 style={{ fontSize: '14px', fontWeight: '700', margin: 0 }}>Chats</h3>
-                <span style={{ fontSize: '11px', color: '#94a3b8' }}>Private conversations</span>
+          {/* CHAT TAB */}
+          {activeTab === 'chat' && (
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 bg-slate-900 border border-slate-800 rounded-2xl p-4 min-h-[520px]">
+              <div className="sm:col-span-4 border-b sm:border-b-0 sm:border-r border-slate-800 pb-3 sm:pb-0 sm:pr-3 space-y-2">
+                <h3 className="text-sm font-bold mb-2">Chats</h3>
+                {filteredUsers.map((u) => (
+                  <button
+                    key={u.id}
+                    onClick={() => setSelectedChatUser(u)}
+                    className={`w-full flex items-center justify-between p-2 rounded-xl text-left text-xs ${
+                      selectedChatUser?.id === u.id ? 'bg-yellow-500 text-black font-bold' : 'hover:bg-slate-800'
+                    }`}
+                  >
+                    <span className="truncate">{u.full_name}</span>
+                    {unreadCounts[u.id] > 0 && (
+                      <span className="bg-red-500 text-white text-[10px] px-1.5 rounded-full">
+                        {unreadCounts[u.id]}
+                      </span>
+                    )}
+                  </button>
+                ))}
               </div>
-              
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                {dbUsers.filter(u => u.id !== session?.user?.id).map(user => {
-                  const unreadCount = unreadCounts[user.id] || 0;
-                  return (
-                    <div
-                      key={user.id}
-                      onClick={() => setSelectedChatUser(user)}
-                      style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', padding: '10px 12px', borderRadius: '10px', backgroundColor: selectedChatUser?.id === user.id ? '#1e293b' : 'transparent', cursor: 'pointer' }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0, flex: 1 }}>
-                        <img src={user.avatar_url || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=200'} alt="u" style={{ width: '38px', height: '38px', borderRadius: '50%', objectFit: 'cover' }} />
-                        <div style={{ flex: 1, minWidth: 0 }}>
-                          <div style={{ fontSize: '13px', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{user.full_name}</span>
-                            {user.verified && <FiCheckCircle size={11} color="#3b82f6" />}
-                          </div>
-                          <div style={{ fontSize: '11px', color: '#94a3b8' }}>@{user.username}</div>
-                        </div>
-                      </div>
 
-                      {unreadCount > 0 && (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                          <span style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: '#3b82f6', boxShadow: '0 0 8px #3b82f6' }}></span>
-                          <span style={{ backgroundColor: '#2563eb', color: '#fff', fontSize: '10px', fontWeight: 'bold', minWidth: '18px', height: '18px', borderRadius: '9px', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 5px' }}>
-                            {unreadCount}
-                          </span>
-                        </div>
-                      )}
+              <div className="sm:col-span-8 flex flex-col">
+                {selectedChatUser ? (
+                  <>
+                    <div className="flex items-center gap-2 pb-2 border-b border-slate-800 mb-3">
+                      <button
+                        onClick={() => setSelectedChatUser(null)}
+                        className="sm:hidden p-1"
+                      >
+                        <FiArrowLeft />
+                      </button>
+                      <span className="font-bold text-sm">{selectedChatUser.full_name}</span>
                     </div>
-                  );
-                })}
-              </div>
-            </div>
 
-            <div style={{ display: isMobile && !selectedChatUser ? 'none' : 'flex', flexDirection: 'column', height: '100%', backgroundColor: '#151c2c', position: 'relative', overflow: 'hidden' }}>
-              {selectedChatUser ? (
-                <>
-                  <div style={{ padding: '14px 18px', borderBottom: '1px solid #1e293b', display: 'flex', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#151c2c', zIndex: 10, flexShrink: 0 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                      {isMobile && (
-                        <button onClick={() => setSelectedChatUser(null)} style={{ background: 'none', border: 'none', color: '#60a5fa', fontSize: '12px', cursor: 'pointer', marginRight: '4px' }}>Back</button>
-                      )}
-                      <img src={selectedChatUser.avatar_url || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=200'} alt="u" style={{ width: '36px', height: '36px', borderRadius: '50%', objectFit: 'cover' }} />
-                      <div>
-                        <div style={{ fontSize: '13px', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                          {selectedChatUser.full_name}
-                          {selectedChatUser.verified && <FiCheckCircle size={11} color="#3b82f6" />}
-                        </div>
-                        <div style={{ fontSize: '10px' }}>{getUserStatusText(selectedChatUser.last_seen)}</div>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div style={{ flex: 1, overflowY: 'auto', padding: '16px', display: 'flex', flexDirection: 'column', gap: '12px', paddingBottom: '70px' }}>
-                    {messages.map(m => {
-                      const isMe = m.sender_id === session.user.id;
-                      const isVoice = m.text?.startsWith('🎤') || (m.image && m.image.startsWith('data:audio'));
-                      return (
+                    <div className="flex-1 overflow-y-auto space-y-2 max-h-80 pr-1">
+                      {messages.map((m) => (
                         <div
                           key={m.id}
-                          onContextMenu={(e) => {
-                            e.preventDefault();
-                            if (isMe) handleDeleteMessage(m.id);
-                          }}
-                          onDoubleClick={() => {
-                            if (isMe) handleDeleteMessage(m.id);
-                          }}
-                          title="Long press or double tap to delete"
-                          style={{
-                            alignSelf: isMe ? 'flex-end' : 'flex-start',
-                            backgroundColor: isMe ? '#2563eb' : '#1e293b',
-                            color: '#fff',
-                            padding: '10px 14px',
-                            borderRadius: '12px',
-                            fontSize: '12px',
-                            maxWidth: '75%',
-                            position: 'relative',
-                            cursor: isMe ? 'pointer' : 'default'
-                          }}
+                          className={`p-2.5 rounded-xl text-xs max-w-[80%] ${
+                            m.sender_id === session.user.id
+                              ? 'bg-yellow-500 text-black ml-auto'
+                              : 'bg-slate-800 text-white'
+                          }`}
                         >
-                          {isVoice ? (
-                            <div>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
-                                <FiMic size={14} /> <span>Voice note</span>
-                              </div>
-                              <audio controls src={m.image || audioBlobUrl} style={{ width: '200px', height: '32px' }} />
-                            </div>
-                          ) : (
-                            m.text && <div>{m.text}</div>
+                          {m.text && <p>{m.text}</p>}
+                          {m.image_url && (
+                            <img
+                              src={m.image_url}
+                              alt="Chat attachment"
+                              className="rounded-lg max-h-40 mt-1"
+                            />
                           )}
-                          {m.image && !isVoice && <img src={m.image} alt="shared" style={{ width: '100%', borderRadius: '8px', marginTop: '6px', maxHeight: '180px', objectFit: 'cover' }} />}
-                          
-                          {isMe && (
-                            <div style={{ fontSize: '9px', color: 'rgba(255,255,255,0.6)', textAlign: 'right', marginTop: '2px' }}>
-                              Hold to delete
-                            </div>
+                          {m.audio_url && (
+                            <audio src={m.audio_url} controls className="w-full mt-1 h-8" />
+                          )}
+                          {m.sender_id === session.user.id && (
+                            <button
+                              onClick={() => handleDeleteMessage(m.id)}
+                              className="text-[10px] opacity-70 mt-1 block"
+                            >
+                              Delete
+                            </button>
                           )}
                         </div>
-                      );
-                    })}
-                    <div ref={messagesEndRef} />
-                  </div>
-
-                  {chatPhotoBase64 && (
-                    <div style={{ padding: '8px 14px', borderTop: '1px solid #1e293b', position: 'absolute', bottom: '60px', left: 0, right: 0, backgroundColor: '#151c2c', zIndex: 11 }}>
-                      <img src={chatPhotoBase64} alt="attachment" style={{ height: '60px', borderRadius: '6px' }} />
-                      <button onClick={() => setChatPhotoBase64(null)} style={{ position: 'absolute', top: 4, left: 70, backgroundColor: 'rgba(0,0,0,0.7)', border: 'none', color: '#fff', borderRadius: '50%', padding: '2px', cursor: 'pointer' }}>
-                        <FiX size={12} />
-                      </button>
+                      ))}
+                      <div ref={messagesEndRef} />
                     </div>
-                  )}
 
-                  <form onSubmit={handleSendMessage} style={{ position: 'absolute', bottom: 0, left: 0, right: 0, padding: '12px 18px', backgroundColor: '#151c2c', borderTop: '1px solid #1e293b', display: 'flex', gap: '10px', alignItems: 'center', zIndex: 12, flexShrink: 0 }}>
-                    <label style={{ cursor: 'pointer', color: '#60a5fa', display: 'flex', alignItems: 'center' }} title="Send Photo">
-                      <FiImage size={18} />
-                      <input type="file" accept="image/*" onChange={(e) => {
-                        const file = e.target.files[0];
-                        if (file) {
-                          const reader = new FileReader();
-                          reader.onloadend = () => setChatPhotoBase64(reader.result);
-                          reader.readAsDataURL(file);
+                    <form onSubmit={handleSendMessage} className="flex items-center gap-2 pt-3">
+                      <label className="p-2 bg-slate-800 rounded-xl cursor-pointer">
+                        <FiImage />
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => handleDeviceFileUpload(e, 'chatPhotoBase64')}
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        onClick={isRecording ? stopRecording : startRecording}
+                        className={`p-2 rounded-xl ${isRecording ? 'bg-red-600' : 'bg-slate-800'}`}
+                      >
+                        {isRecording ? <FiSquare /> : <FiMic />}
+                      </button>
+                      <input
+                        type="text"
+                        placeholder={
+                          chatPhotoUrl
+                            ? 'Photo attached...'
+                            : audioBlobUrl
+                            ? 'Voice note ready...'
+                            : 'Type a message...'
                         }
-                      }} style={{ display: 'none' }} />
-                    </label>
-
-                    {isRecording ? (
-                      <button type="button" onClick={stopRecording} style={{ background: '#ef4444', border: 'none', borderRadius: '50%', width: '34px', height: '34px', color: '#fff', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', animation: 'pulse 1s infinite' }} title="Stop & Send Voice Note">
-                        <FiSquare size={14} />
+                        value={newMessage}
+                        onChange={(e) => setNewMessage(e.target.value)}
+                        className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs"
+                      />
+                      <button
+                        type="submit"
+                        disabled={uploadingMedia}
+                        className="bg-yellow-500 text-black font-bold p-2.5 rounded-xl"
+                      >
+                        <FiSend />
                       </button>
-                    ) : (
-                      <button type="button" onClick={startRecording} style={{ background: 'none', border: 'none', color: '#60a5fa', cursor: 'pointer', display: 'flex', alignItems: 'center' }} title="Record Voice Note">
-                        <FiMic size={18} />
-                      </button>
-                    )}
-
-                    <input
-                      type="text"
-                      placeholder={isRecording ? "Recording voice note..." : "Type a message..."}
-                      value={newMessage}
-                      onChange={(e) => setNewMessage(e.target.value)}
-                      disabled={isRecording}
-                      style={{ flex: 1, padding: '10px 14px', backgroundColor: '#0f172a', border: '1px solid #1e293b', borderRadius: '8px', color: '#fff', fontSize: '12px', outline: 'none' }}
-                    />
-                    <button type="submit" style={{ padding: '10px 16px', backgroundColor: '#2563eb', border: 'none', borderRadius: '8px', color: '#fff', cursor: 'pointer' }}>
-                      <FiSend />
-                    </button>
-                  </form>
-                </>
-              ) : (
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: '#94a3b8', fontSize: '13px' }}>
-                  Select a private conversation to start chatting.
-                </div>
-              )}
+                    </form>
+                  </>
+                ) : (
+                  <p className="text-sm text-slate-400 m-auto">Select a user to start chatting.</p>
+                )}
+              </div>
             </div>
-          </div>
-        )}
+          )}
 
-        {/* FRIENDS TAB */}
-        {!viewingUserProfile && activeTab === 'friends' && (
-          <div style={{ padding: '0 4px' }}>
-            {incomingRequests.length > 0 && (
-              <div style={{ backgroundColor: '#151c2c', border: '1px solid #2563eb', borderRadius: '16px', padding: '18px', marginBottom: '20px' }}>
-                <h3 style={{ fontSize: '14px', fontWeight: '700', margin: '0 0 14px 0', color: '#60a5fa', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <FiUserPlus /> Incoming Friend Requests ({incomingRequests.length})
-                </h3>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                  {incomingRequests.map(req => (
-                    <div key={req.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#0f172a', padding: '12px 16px', borderRadius: '10px' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                        <img src={req.sender?.avatar_url || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=200'} alt="u" style={{ width: '38px', height: '38px', borderRadius: '50%', objectFit: 'cover' }} />
-                        <div>
-                          <div style={{ fontSize: '13px', fontWeight: '600' }}>{req.sender?.full_name || 'Member'}</div>
-                          <div style={{ fontSize: '11px', color: '#94a3b8' }}>@{req.sender?.username}</div>
-                        </div>
-                      </div>
-                      <div style={{ display: 'flex', gap: '8px' }}>
+          {/* FRIENDS TAB */}
+          {activeTab === 'friends' && (
+            <div className="space-y-4">
+              <div className="flex items-center gap-2 bg-slate-900 border border-slate-800 rounded-xl px-3 py-2">
+                <FiSearch className="text-slate-400" />
+                <input
+                  type="text"
+                  placeholder="Search members..."
+                  value={userSearchQuery}
+                  onChange={(e) => setUserSearchQuery(e.target.value)}
+                  className="bg-transparent flex-1 text-sm focus:outline-none"
+                />
+              </div>
+
+              {incomingRequests.length > 0 && (
+                <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2">
+                  <h3 className="text-sm font-bold">Incoming Requests</h3>
+                  {incomingRequests.map((req) => (
+                    <div key={req.id} className="flex justify-between items-center text-xs">
+                      <span>{req.sender?.full_name || 'Member'}</span>
+                      <div className="flex gap-2">
                         <button
                           onClick={() => handleRespondFriendRequest(req.id, 'accepted')}
-                          style={{ padding: '6px 14px', backgroundColor: '#22c55e', border: 'none', borderRadius: '6px', color: '#fff', fontSize: '12px', fontWeight: '600', cursor: 'pointer' }}
+                          className="bg-emerald-500 text-black font-bold px-3 py-1 rounded-lg"
                         >
                           Accept
                         </button>
                         <button
                           onClick={() => handleRespondFriendRequest(req.id, 'declined')}
-                          style={{ padding: '6px 14px', backgroundColor: '#ef4444', border: 'none', borderRadius: '6px', color: '#fff', fontSize: '12px', fontWeight: '600', cursor: 'pointer' }}
+                          className="bg-slate-700 px-3 py-1 rounded-lg"
                         >
                           Decline
                         </button>
@@ -2121,248 +1910,241 @@ export default function App() {
                     </div>
                   ))}
                 </div>
-              </div>
-            )}
+              )}
 
-            <div style={{ marginBottom: '16px' }}>
-              <h2 style={{ fontSize: '16px', fontWeight: '700', margin: '0 0 4px 0' }}>Find Friends & Members</h2>
-              <p style={{ fontSize: '12px', color: '#94a3b8', margin: 0 }}>Search registered members in the live database.</p>
-            </div>
-
-            <div style={{ position: 'relative', marginBottom: '16px' }}>
-              <FiSearch style={{ position: 'absolute', left: '14px', top: '13px', color: '#94a3b8', fontSize: '14px' }} />
-              <input
-                type="text"
-                placeholder="Search username or name..."
-                value={userSearchQuery}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setUserSearchQuery(val);
-                  fetchAllRegisteredUsers(val);
-                }}
-                style={{ width: '100%', padding: '12px 12px 12px 40px', backgroundColor: '#151c2c', border: '1px solid #1e293b', borderRadius: '12px', color: '#fff', fontSize: '13px', boxSizing: 'border-box', outline: 'none' }}
-              />
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: '16px' }}>
-              {dbUsers.map(user => {
-                const reqStatus = sentRequestMap[user.id];
-                const isSelf = user.id === session?.user?.id;
-                return (
-                  <div key={user.id} style={{ backgroundColor: '#151c2c', border: '1px solid #1e293b', borderRadius: '16px', padding: '18px', display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
-                    <img
-                      src={user.avatar_url || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=200'}
-                      alt="u"
-                      onClick={() => handleViewCreatorProfile(user.id, user.username)}
-                      style={{ width: '64px', height: '64px', borderRadius: '50%', objectFit: 'cover', marginBottom: '12px', cursor: 'pointer' }}
-                    />
-
-                    <div
-                      onClick={() => handleViewCreatorProfile(user.id, user.username)}
-                      style={{ fontSize: '14px', fontWeight: '700', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px', marginBottom: '2px', cursor: 'pointer' }}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {filteredUsers.map((u) => (
+                  <div
+                    key={u.id}
+                    className="bg-slate-900 border border-slate-800 rounded-2xl p-3 flex items-center justify-between"
+                  >
+                    <button
+                      onClick={() => setViewingUserProfile(u)}
+                      className="flex items-center gap-2.5 text-left"
                     >
-                      {user.full_name}
-                      {user.verified && <FiCheckCircle size={13} color="#3b82f6" title="Verified Account" />}
-                    </div>
-                    <div style={{ fontSize: '11px', color: '#60a5fa', marginBottom: '8px' }}>@{user.username}</div>
-                    <p style={{ fontSize: '12px', color: '#94a3b8', lineHeight: '1.4', margin: '0 0 16px 0', flex: 1 }}>{user.bio || 'LCF Member'}</p>
-
-                    {!isSelf && (
-                      <div style={{ display: 'flex', gap: '8px', width: '100%' }}>
-                        <button
-                          disabled={reqStatus === 'pending' || reqStatus === 'accepted'}
-                          onClick={() => handleSendFriendRequest(user)}
-                          style={{
-                            flex: 1,
-                            padding: '8px',
-                            backgroundColor: reqStatus === 'accepted' ? '#22c55e' : (reqStatus === 'pending' ? '#1e293b' : '#2563eb'),
-                            border: 'none',
-                            borderRadius: '8px',
-                            color: '#fff',
-                            fontSize: '11px',
-                            fontWeight: '600',
-                            cursor: reqStatus ? 'default' : 'pointer'
-                          }}
-                        >
-                          {reqStatus === 'accepted' ? 'Friends' : (reqStatus === 'pending' ? 'Request Sent' : 'Add Friend')}
-                        </button>
-                        <button
-                          onClick={() => { setSelectedChatUser(user); setActiveTab('chats'); }}
-                          style={{ padding: '8px 12px', backgroundColor: '#1e293b', border: 'none', borderRadius: '8px', color: '#60a5fa', fontSize: '11px', fontWeight: '600', cursor: 'pointer' }}
-                        >
-                          Chat
-                        </button>
+                      <img
+                        src={u.avatar_url}
+                        alt={u.full_name}
+                        className="w-10 h-10 rounded-full object-cover"
+                      />
+                      <div>
+                        <p className="text-sm font-semibold">{u.full_name}</p>
+                        <p className="text-xs text-slate-400">@{u.username}</p>
                       </div>
-                    )}
+                    </button>
+                    <button
+                      onClick={() => handleSendFriendRequest(u)}
+                      className="bg-slate-800 hover:bg-yellow-500 hover:text-black text-xs px-3 py-1.5 rounded-xl"
+                    >
+                      {sentRequestMap[u.id] === 'accepted'
+                        ? 'Friends'
+                        : sentRequestMap[u.id] === 'pending'
+                        ? 'Pending'
+                        : 'Add'}
+                    </button>
                   </div>
-                );
-              })}
+                ))}
+              </div>
             </div>
-          </div>
-        )}
+          )}
 
-        {/* PROFILE TAB */}
-        {activeTab === 'profile' && !viewingUserProfile && (
-          <div style={{ backgroundColor: '#151c2c', border: isMobile ? 'none' : '1px solid #1e293b', borderRadius: isMobile ? '0px' : '16px', overflow: 'hidden' }}>
-            <div style={{ height: '140px', backgroundImage: `url(${currentUser?.cover_url})`, backgroundSize: 'cover', backgroundPosition: 'center', position: 'relative' }}>
-              <label style={{ position: 'absolute', bottom: '10px', right: '10px', backgroundColor: 'rgba(0,0,0,0.7)', padding: '6px 12px', borderRadius: '8px', fontSize: '11px', cursor: 'pointer', color: '#fff', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <FiCamera /> Change Cover Photo
-                <input type="file" accept="image/*" onChange={(e) => handleDeviceFileUpload(e, 'cover_url')} style={{ display: 'none' }} />
-              </label>
-            </div>
+          {/* PROFILE TAB */}
+          {activeTab === 'profile' && currentUser && (
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
+              <div className="relative h-36 bg-slate-800">
+                <img
+                  src={currentUser.cover_url}
+                  alt="Cover"
+                  className="w-full h-full object-cover"
+                />
+                <label className="absolute bottom-3 right-3 bg-black/70 p-2 rounded-xl cursor-pointer text-xs flex items-center gap-1">
+                  <FiCamera /> Cover
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => handleDeviceFileUpload(e, 'cover_url')}
+                  />
+                </label>
+              </div>
 
-            <div style={{ padding: '0 20px 24px', position: 'relative', marginTop: '-45px' }}>
-              <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', marginBottom: '14px' }}>
-                <div style={{ position: 'relative' }}>
-                  <img src={currentUser?.avatar_url} alt="avatar" style={{ width: '90px', height: '90px', borderRadius: '50%', border: '4px solid #151c2c', objectFit: 'cover' }} />
-                  <label style={{ position: 'absolute', bottom: 0, right: 0, backgroundColor: '#2563eb', padding: '6px', borderRadius: '50%', cursor: 'pointer', color: '#fff' }}>
-                    <FiCamera size={12} />
-                    <input type="file" accept="image/*" onChange={(e) => handleDeviceFileUpload(e, 'avatar_url')} style={{ display: 'none' }} />
+              <div className="p-5 space-y-4">
+                <div className="flex items-end justify-between -mt-14">
+                  <label className="relative cursor-pointer">
+                    <img
+                      src={currentUser.avatar_url}
+                      alt={currentUser.full_name}
+                      className="w-20 h-20 rounded-full border-4 border-slate-900 object-cover"
+                    />
+                    <span className="absolute bottom-0 right-0 bg-yellow-500 text-black p-1 rounded-full">
+                      <FiCamera size={12} />
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => handleDeviceFileUpload(e, 'avatar_url')}
+                    />
                   </label>
+                  <button
+                    onClick={() => setIsEditingProfile((v) => !v)}
+                    className="bg-slate-800 text-xs px-3 py-1.5 rounded-xl flex items-center gap-1"
+                  >
+                    <FiEdit3 /> Edit
+                  </button>
                 </div>
 
-                <button onClick={() => setIsEditingProfile(true)} style={{ padding: '8px 16px', backgroundColor: '#2563eb', border: 'none', borderRadius: '8px', color: '#fff', fontSize: '12px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px', fontWeight: '600' }}>
-                  <FiEdit3 /> Edit
-                </button>
-              </div>
-
-              <h2 style={{ fontSize: '18px', fontWeight: '700', color: '#fff', margin: '0 0 2px 0', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                {currentUser?.full_name}
-                {currentUser?.verified && <FiCheckCircle size={16} color="#3b82f6" title="Verified" />}
-              </h2>
-              <div style={{ fontSize: '12px', color: '#60a5fa', marginBottom: '10px' }}>@{currentUser?.username}</div>
-              
-              <div style={{ display: 'flex', gap: '16px', fontSize: '12px', color: '#94a3b8', marginBottom: '14px' }}>
-                <div><b style={{ color: '#eab308' }}>{lcfPoints}</b> LCF Points</div>
-                <div><b style={{ color: '#fff' }}>{friendCount}</b> Friends</div>
-              </div>
-
-              <p style={{ fontSize: '13px', color: '#cbd5e1', lineHeight: '1.4', margin: '0 0 18px 0' }}>{currentUser?.bio}</p>
-
-              <div style={{ backgroundColor: '#0f172a', padding: '14px', borderRadius: '10px', fontSize: '12px', color: '#94a3b8', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                <div>Email: <span style={{ color: '#fff' }}>{currentUser?.email}</span></div>
-                <div>User ID: <span style={{ color: '#fff', fontSize: '10px' }}>{currentUser?.id}</span></div>
-                <div>Referral Code: <span style={{ color: '#60a5fa' }}>{currentUser?.username}</span></div>
-              </div>
-            </div>
-
-            {isEditingProfile && (
-              <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.8)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: '16px' }}>
-                <div style={{ backgroundColor: '#151c2c', border: '1px solid #1e293b', borderRadius: '16px', padding: '24px', width: '100%', maxWidth: '400px' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-                    <h3 style={{ fontSize: '16px', fontWeight: '700', margin: 0 }}>Edit Profile</h3>
-                    <button onClick={() => setIsEditingProfile(false)} style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer' }}><FiX size={18} /></button>
-                  </div>
-
-                  <form onSubmit={handleSaveProfileChanges} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                    <div>
-                      <label style={{ fontSize: '11px', color: '#94a3b8', display: 'block', marginBottom: '4px' }}>Display Name</label>
-                      <input type="text" value={editName} onChange={(e) => setEditName(e.target.value)} style={{ width: '100%', padding: '10px', backgroundColor: '#0f172a', border: '1px solid #1e293b', borderRadius: '8px', color: '#fff', fontSize: '12px', boxSizing: 'border-box' }} />
-                    </div>
-                    <div>
-                      <label style={{ fontSize: '11px', color: '#94a3b8', display: 'block', marginBottom: '4px' }}>Bio</label>
-                      <textarea rows={2} value={editBio} onChange={(e) => setEditBio(e.target.value)} style={{ width: '100%', padding: '10px', backgroundColor: '#0f172a', border: '1px solid #1e293b', borderRadius: '8px', color: '#fff', fontSize: '12px', boxSizing: 'border-box', resize: 'none' }} />
-                    </div>
-                    <button type="submit" disabled={savingProfile} style={{ marginTop: '10px', padding: '12px', backgroundColor: '#2563eb', border: 'none', borderRadius: '8px', color: '#fff', fontWeight: '600', fontSize: '12px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
+                {isEditingProfile ? (
+                  <form onSubmit={handleSaveProfileChanges} className="space-y-3">
+                    <input
+                      type="text"
+                      value={editName}
+                      onChange={(e) => setEditName(e.target.value)}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm"
+                    />
+                    <textarea
+                      rows={2}
+                      value={editBio}
+                      onChange={(e) => setEditBio(e.target.value)}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm"
+                    />
+                    <button
+                      type="submit"
+                      disabled={savingProfile}
+                      className="bg-yellow-500 text-black font-bold px-4 py-2 rounded-xl text-xs flex items-center gap-1"
+                    >
                       <FiSave /> {savingProfile ? 'Saving...' : 'Save Profile'}
                     </button>
                   </form>
+                ) : (
+                  <div>
+                    <h2 className="text-lg font-bold flex items-center gap-1.5">
+                      {currentUser.full_name}
+                      {currentUser.verified && <FiCheckCircle className="text-yellow-400" />}
+                    </h2>
+                    <p className="text-xs text-slate-400">@{currentUser.username}</p>
+                    <p className="text-sm text-slate-300 mt-2">{currentUser.bio}</p>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-3 text-center">
+                  <div className="bg-slate-950 p-3 rounded-xl">
+                    <p className="text-lg font-extrabold text-yellow-400">{lcfPoints}</p>
+                    <p className="text-xs text-slate-400">LCF Points</p>
+                  </div>
+                  <div className="bg-slate-950 p-3 rounded-xl">
+                    <p className="text-lg font-extrabold">{friendCount}</p>
+                    <p className="text-xs text-slate-400">Friends</p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    onClick={handleCopyReferralLink}
+                    className="flex-1 bg-slate-800 py-2 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5"
+                  >
+                    {copiedLink ? <FiCheck /> : <FiCopy />} Invite Link
+                  </button>
+                  <button
+                    onClick={() => setShowWithdrawModal(true)}
+                    className="flex-1 bg-yellow-500 text-black font-bold py-2 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5"
+                  >
+                    <FiCreditCard /> Withdraw
+                  </button>
                 </div>
               </div>
-            )}
-          </div>
-        )}
+            </div>
+          )}
+        </section>
       </main>
 
-      {/* PAYOUT WITHDRAWAL MODAL */}
+      {/* Withdraw Modal */}
       {showWithdrawModal && (
-        <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.85)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: '16px' }}>
-          <div style={{ backgroundColor: '#151c2c', border: '1px solid #1e293b', borderRadius: '16px', padding: '24px', width: '100%', maxWidth: '400px', boxSizing: 'border-box' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
-              <h3 style={{ fontSize: '16px', fontWeight: '700', color: '#fff', margin: 0 }}>Request Naira Payout</h3>
-              <button onClick={() => setShowWithdrawModal(false)} style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer' }}><FiX size={18} /></button>
-            </div>
-
-            <form onSubmit={handleRequestWithdrawal} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              <div>
-                <label style={{ fontSize: '11px', color: '#94a3b8', display: 'block', marginBottom: '4px' }}>Points to Withdraw (Min 2,000 PTS)</label>
-                <input
-                  type="number"
-                  min={2000}
-                  step={100}
-                  value={withdrawAmountPoints}
-                  onChange={(e) => setWithdrawAmountPoints(Number(e.target.value))}
-                  style={{ width: '100%', padding: '10px', backgroundColor: '#0f172a', border: '1px solid #1e293b', borderRadius: '8px', color: '#fff', fontSize: '13px', boxSizing: 'border-box' }}
-                />
-              </div>
-
-              <div style={{ fontSize: '12px', color: '#22c55e', backgroundColor: '#0f172a', padding: '10px', borderRadius: '8px' }}>
-                You will receive: <b>₦{((withdrawAmountPoints / 2000) * 1000).toLocaleString()} Naira</b>
-              </div>
-
-              <div>
-                <label style={{ fontSize: '11px', color: '#94a3b8', display: 'block', marginBottom: '4px' }}>Payout Account (OPay Number or Bank Details)</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. OPay 08123456789 or Access Bank 0123456789"
-                  value={payoutDetails}
-                  onChange={(e) => setPayoutDetails(e.target.value)}
-                  style={{ width: '100%', padding: '10px', backgroundColor: '#0f172a', border: '1px solid #1e293b', borderRadius: '8px', color: '#fff', fontSize: '12px', boxSizing: 'border-box' }}
-                />
-              </div>
-
-              <button type="submit" style={{ marginTop: '8px', padding: '12px', backgroundColor: '#22c55e', border: 'none', borderRadius: '8px', color: '#fff', fontWeight: '700', fontSize: '13px', cursor: 'pointer' }}>
-                Submit Payout Request
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* PWA INSTALL MODAL */}
-      {showInstallModal && (
-        <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.8)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: '16px' }}>
-          <div style={{ backgroundColor: '#151c2c', border: '1px solid #1e293b', borderRadius: '16px', padding: '24px', width: '100%', maxWidth: '380px', boxSizing: 'border-box' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-              <h3 style={{ fontSize: '16px', fontWeight: '700', color: '#fff', margin: 0 }}>Install LCF App</h3>
-              <button onClick={() => setShowInstallModal(false)} style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer' }}><FiX size={18} /></button>
-            </div>
-            <p style={{ fontSize: '13px', color: '#94a3b8', lineHeight: '1.5', margin: '0 0 16px 0' }}>
-              To install LCF as an app on your phone:
-            </p>
-            <div style={{ fontSize: '12px', color: '#e2e8f0', display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '20px', backgroundColor: '#0f172a', padding: '12px', borderRadius: '8px', lineHeight: '1.5' }}>
-              <div>🟢 <b>Android (Chrome):</b> Tap browser menu (⋮) → <b>Install app</b> or <b>Add to Home screen</b>.</div>
-              <div>🍏 <b>iPhone (Safari):</b> Tap Share button (⎋) → <b>Add to Home Screen</b>.</div>
-            </div>
-            <button onClick={() => setShowInstallModal(false)} style={{ width: '100%', padding: '10px', backgroundColor: '#2563eb', border: 'none', borderRadius: '8px', color: '#fff', fontWeight: '600', fontSize: '13px', cursor: 'pointer' }}>
-              Got It
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* MOBILE BOTTOM NAVIGATION BAR */}
-      <div style={{ position: 'fixed', bottom: 0, left: 0, right: 0, backgroundColor: 'rgba(15, 23, 42, 0.98)', borderTop: '1px solid #1e293b', display: 'flex', justifyContent: 'space-around', padding: '10px 0', zIndex: '100', width: '100vw', boxSizing: 'border-box' }}>
-        {[
-          { id: 'home', label: 'Home', icon: <FiHome size={18} /> },
-          { id: 'feed', label: 'Feed', icon: <FiMessageCircle size={18} /> },
-          { id: 'reels', label: 'Reels', icon: <FiVideo size={18} /> },
-          { id: 'chats', label: 'Chats', icon: <FiMessageSquare size={18} /> },
-          { id: 'friends', label: 'Friends', icon: <FiUsers size={18} /> },
-          { id: 'wallet', label: 'Wallet', icon: <FiGift size={18} /> },
-          { id: 'profile', label: 'Profile', icon: <FiUser size={18} /> }
-        ].map(tab => (
-          <button
-            key={tab.id}
-            onClick={() => { setActiveTab(tab.id); setViewingUserProfile(null); }}
-            style={{ background: 'none', border: 'none', color: activeTab === tab.id && !viewingUserProfile ? '#3b82f6' : '#94a3b8', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '2px', fontSize: '9px' }}
+        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+          <form
+            onSubmit={handleRequestWithdrawal}
+            className="bg-slate-900 border border-slate-700 rounded-2xl max-w-sm w-full p-5 space-y-3"
           >
-            {tab.icon}
-            <span>{tab.label}</span>
-          </button>
-        ))}
-      </div>
+            <div className="flex justify-between items-center">
+              <h3 className="font-bold">Withdraw Points</h3>
+              <button type="button" onClick={() => setShowWithdrawModal(false)}>
+                <FiX />
+              </button>
+            </div>
+            <input
+              type="number"
+              min={2000}
+              step={100}
+              value={withdrawAmountPoints}
+              onChange={(e) => setWithdrawAmountPoints(Number(e.target.value))}
+              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm"
+            />
+            <input
+              type="text"
+              placeholder="Bank / OPay account details"
+              value={payoutDetails}
+              onChange={(e) => setPayoutDetails(e.target.value)}
+              required
+              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm"
+            />
+            <button
+              type="submit"
+              className="w-full bg-yellow-500 text-black font-bold py-2 rounded-xl text-sm"
+            >
+              Submit Request
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* Install Modal */}
+      {showInstallModal && (
+        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-700 rounded-2xl max-w-sm w-full p-5 space-y-3">
+            <div className="flex justify-between items-center">
+              <h3 className="font-bold">Install LCF Hub</h3>
+              <button onClick={() => setShowInstallModal(false)}>
+                <FiX />
+              </button>
+            </div>
+            <p className="text-xs text-slate-300">
+              Open your browser menu and select <strong>Add to Home Screen</strong> or{' '}
+              <strong>Install App</strong>.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Mobile Bottom Nav */}
+      {isMobile && (
+        <nav className="fixed bottom-0 inset-x-0 z-30 bg-slate-900 border-t border-slate-800 flex justify-around py-2">
+          {[
+            { id: 'home', icon: FiHome },
+            { id: 'reels', icon: FiVideo },
+            { id: 'chat', icon: FiMessageSquare, badge: totalUnread },
+            { id: 'friends', icon: FiUsers, badge: incomingRequests.length },
+            { id: 'profile', icon: FiUser },
+          ].map((item) => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.id}
+                onClick={() => setActiveTab(item.id)}
+                className={`relative p-2.5 rounded-xl ${
+                  activeTab === item.id ? 'text-yellow-400' : 'text-slate-400'
+                }`}
+              >
+                <Icon size={20} />
+                {item.badge > 0 && (
+                  <span className="absolute top-1 right-1 bg-red-500 text-white text-[9px] px-1 rounded-full">
+                    {item.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+      )}
     </div>
   );
 }
