@@ -1,1 +1,10 @@
-/* Tailwind v4 @import is incompatible with react-scripts webpack 5; load CDN in public/index.html */
+
+/*
+  LCF HUB - Global Styles
+
+  Tailwind CSS v4 @import is not compatible with the
+  current react-scripts Webpack 5 setup.
+
+  Tailwind is therefore loaded through the CDN
+  in public/index.html.
+*/
