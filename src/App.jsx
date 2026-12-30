@@ -1225,7 +1225,14 @@ export default function App() {
       )
       .on('postgres_changes', { event: '*', schema: 'public', table: 'group_bans' }, () => loadGroupBans())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'reports' }, () => loadReports())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, () => loadMessages())
+      .on(
+  'postgres_changes',
+  { event: '*', schema: 'public', table: 'messages' },
+  (payload) => {
+    console.log('LCF MESSAGE EVENT RECEIVED:', payload);
+    loadMessages();
+  }
+)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'message_reactions' }, () =>
         loadReactions()
       )
