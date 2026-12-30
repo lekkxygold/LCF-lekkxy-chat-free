@@ -13,7 +13,7 @@ const REDEEM_NAIRA_VALUE = 1000;
 const VERIFIED_BADGE_COST = 500;
 const REACTION_EMOJIS = ['👍', '❤️', '😂', '🔥', '👏'];
 
-const VAPID_PUBLIC_KEY = import.meta.env.VITE_VAPID_PUBLIC_KEY || '';
+const VAPID_PUBLIC_KEY = process.env.REACT_APP_VAPID_PUBLIC_KEY || '';
 const BANK_RESOLVE_ENDPOINT = import.meta.env.VITE_BANK_RESOLVE_ENDPOINT || '';
 
 const STARTER_GROUP_NAMES = [
