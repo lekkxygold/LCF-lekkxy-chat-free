@@ -29,6 +29,17 @@ const getDisplayName = (record, fallbackProfile) => {
   return trimmed;
 };
 
+const getReelMediaUrl = (reel) =>
+  reel?.video_url ||
+  reel?.media_url ||
+  reel?.image_url ||
+  reel?.url ||
+  reel?.src ||
+  reel?.reel_url ||
+  reel?.cloudinary_url ||
+  reel?.video ||
+  '';
+
 const uploadToCloudinary = async (file) => {
   const resourceType = file.type?.startsWith('video/') ? 'video' : 'image';
   const endpoint = `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/${resourceType}/upload`;
@@ -137,7 +148,7 @@ const ReelsFeed = ({
               reel.avatar_url ||
               ownerProfile?.avatar_url ||
               '';
-            const mediaUrl = reel.video_url || reel.media_url || reel.image_url || '';
+            const mediaUrl = getReelMediaUrl(reel);
 
             return (
               <section
@@ -320,6 +331,8 @@ export default function App() {
   const [reels, setReels] = useState([]);
   const [messages, setMessages] = useState([]);
   const [friendships, setFriendships] = useState([]);
+  const [notifications, setNotifications] = useState([]);
+  const [likedPostIds, setLikedPostIds] = useState({});
 
   const [postText, setPostText] = useState('');
   const [postMediaFile, setPostMediaFile] = useState(null);
@@ -345,6 +358,11 @@ export default function App() {
         full_name: sessionUser?.user_metadata?.full_name,
       }),
     [myProfile, sessionUser]
+  );
+
+  const unreadNotificationsCount = useMemo(
+    () => notifications.filter((n) => !n.is_read).length,
+    [notifications]
   );
 
   useEffect(() => {
@@ -422,6 +440,34 @@ export default function App() {
     }
   };
 
+  const loadNotifications = async (uid) => {
+    if (!uid) return;
+    const { data, error } = await supabase
+      .from('notifications')
+      .select('*')
+      .eq('user_id', uid)
+      .order('created_at', { ascending: false });
+    if (!error && Array.isArray(data)) {
+      setNotifications(data);
+    }
+  };
+
+  const createNotification = async (targetUserId, type, text) => {
+    if (!targetUserId || targetUserId === sessionUser?.id) return;
+    const payload = {
+      id: createId('notif'),
+      user_id: targetUserId,
+      actor_id: sessionUser?.id || null,
+      type,
+      message: text,
+      is_read: false,
+    };
+    const { error } = await supabase.from('notifications').insert([payload]);
+    if (!error && targetUserId === sessionUser?.id) {
+      setNotifications((prev) => [payload, ...prev]);
+    }
+  };
+
   useEffect(() => {
     if (!sessionUser?.id) return;
     loadProfiles();
@@ -429,6 +475,38 @@ export default function App() {
     loadReels();
     loadMessages(sessionUser.id);
     loadFriendships(sessionUser.id);
+    loadNotifications(sessionUser.id);
+
+    const channel = supabase
+      .channel(`lcf-hub-${sessionUser.id}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'posts' }, () => {
+        loadPosts();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'reels' }, () => {
+        loadReels();
+      })
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'messages' },
+        (payload) => {
+          const row = payload.new;
+          if (row?.sender_id === sessionUser.id || row?.receiver_id === sessionUser.id) {
+            setMessages((prev) => (prev.some((m) => m.id === row.id) ? prev : [...prev, row]));
+          }
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'notifications', filter: `user_id=eq.${sessionUser.id}` },
+        () => {
+          loadNotifications(sessionUser.id);
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
   }, [sessionUser?.id]);
 
   const handleAuthSubmit = async (e) => {
@@ -515,6 +593,23 @@ export default function App() {
     }
   };
 
+  const handleDeletePost = async (postId) => {
+    const { error } = await supabase.from('posts').delete().eq('id', postId);
+    if (!error) {
+      setPosts((prev) => prev.filter((p) => p.id !== postId));
+    }
+  };
+
+  const handleTogglePostLike = (post) => {
+    setLikedPostIds((prev) => {
+      const nextLiked = !prev[post.id];
+      if (nextLiked) {
+        createNotification(post.user_id, 'like', `${myDisplayName} liked your post.`);
+      }
+      return { ...prev, [post.id]: nextLiked };
+    });
+  };
+
   const handleUploadReel = async (file, caption) => {
     if (!sessionUser?.id) return;
     setUploadingReel(true);
@@ -527,6 +622,7 @@ export default function App() {
         username: myProfile?.username || sessionUser.user_metadata?.username || null,
         author_avatar: myProfile?.avatar_url || null,
         video_url: uploaded.url,
+        media_url: uploaded.url,
         caption,
         likes_count: 0,
         comments_count: 0,
@@ -551,6 +647,7 @@ export default function App() {
       prev.map((r) => (r.id === reel.id ? { ...r, likes_count: nextCount } : r))
     );
     await supabase.from('reels').update({ likes_count: nextCount }).eq('id', reel.id);
+    await createNotification(reel.user_id, 'reel_like', `${myDisplayName} liked your reel.`);
   };
 
   const openComments = async (kind, item) => {
@@ -580,6 +677,23 @@ export default function App() {
     if (!error) {
       setComments((prev) => [...prev, payload]);
       setCommentInput('');
+      if (commentTarget.kind === 'reel') {
+        const nextCount = (commentTarget.item.comments_count || 0) + 1;
+        setReels((prev) =>
+          prev.map((r) =>
+            r.id === commentTarget.item.id ? { ...r, comments_count: nextCount } : r
+          )
+        );
+        await supabase
+          .from('reels')
+          .update({ comments_count: nextCount })
+          .eq('id', commentTarget.item.id);
+      }
+      await createNotification(
+        commentTarget.item.user_id,
+        'comment',
+        `${myDisplayName} commented on your ${commentTarget.kind}.`
+      );
     }
   };
 
@@ -593,7 +707,10 @@ export default function App() {
         status: 'accepted',
       },
     ]);
-    if (!error) await loadFriendships(sessionUser.id);
+    if (!error) {
+      await loadFriendships(sessionUser.id);
+      await createNotification(targetUserId, 'friend', `${myDisplayName} connected with you.`);
+    }
   };
 
   const handleSendMessage = async (e) => {
@@ -607,9 +724,27 @@ export default function App() {
     };
     const { error } = await supabase.from('messages').insert([payload]);
     if (!error) {
-      setMessages((prev) => [...prev, payload]);
+      setMessages((prev) => (prev.some((m) => m.id === payload.id) ? prev : [...prev, payload]));
       setMessageText('');
+      await createNotification(selectedFriendId, 'message', `${myDisplayName} sent you a message.`);
     }
+  };
+
+  const handleMarkNotificationRead = async (notif) => {
+    setNotifications((prev) =>
+      prev.map((n) => (n.id === notif.id ? { ...n, is_read: true } : n))
+    );
+    await supabase.from('notifications').update({ is_read: true }).eq('id', notif.id);
+  };
+
+  const handleMarkAllNotificationsRead = async () => {
+    if (!sessionUser?.id) return;
+    setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
+    await supabase
+      .from('notifications')
+      .update({ is_read: true })
+      .eq('user_id', sessionUser.id)
+      .eq('is_read', false);
   };
 
   const handleSaveProfile = async (updates) => {
@@ -714,24 +849,36 @@ export default function App() {
           <div className="text-xl font-extrabold tracking-wide text-amber-400">LCF HUB</div>
           <nav className="flex md:flex-col gap-1.5 overflow-x-auto">
             {[
-              ['home', 'Home'],
-              ['reels', 'Reels'],
-              ['messages', 'Messages'],
-              ['friends', 'Friends'],
-              ['profile', 'Profile'],
-              ['settings', 'Settings'],
-            ].map(([key, label]) => (
+              ['home', 'Home', 0],
+              ['reels', 'Reels', 0],
+              ['notifications', 'Notifications', unreadNotificationsCount],
+              ['messages', 'Messages', 0],
+              ['friends', 'Friends', 0],
+              ['profile', 'Profile', 0],
+              ['settings', 'Settings', 0],
+            ].map(([key, label, badge]) => (
               <button
                 key={key}
                 type="button"
                 onClick={() => setActiveTab(key)}
-                className={`text-left px-3.5 py-2 rounded-xl text-sm font-medium whitespace-nowrap ${
+                className={`flex items-center justify-between text-left px-3.5 py-2 rounded-xl text-sm font-medium whitespace-nowrap ${
                   activeTab === key
                     ? 'bg-amber-400 text-slate-950 font-semibold'
                     : 'text-slate-300 hover:bg-slate-800'
                 }`}
               >
-                {label}
+                <span>{label}</span>
+                {badge > 0 && (
+                  <span
+                    className={`ml-2 px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                      activeTab === key
+                        ? 'bg-slate-950 text-amber-400'
+                        : 'bg-rose-500 text-white'
+                    }`}
+                  >
+                    {badge}
+                  </span>
+                )}
               </button>
             ))}
           </nav>
@@ -815,22 +962,34 @@ export default function App() {
                 const owner = profilesById[post.user_id];
                 const authorName = getDisplayName(post, owner);
                 const avatarUrl = post.author_avatar || owner?.avatar_url || '';
+                const isLiked = Boolean(likedPostIds[post.id]);
 
                 return (
                   <article
                     key={post.id}
                     className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 space-y-3"
                   >
-                    <PublicAuthorBadge
-                      authorName={authorName}
-                      avatarUrl={avatarUrl}
-                      verified={Boolean(owner?.is_verified)}
-                      subtitle={
-                        post.created_at
-                          ? new Date(post.created_at).toLocaleString()
-                          : ''
-                      }
-                    />
+                    <div className="flex items-start justify-between gap-2">
+                      <PublicAuthorBadge
+                        authorName={authorName}
+                        avatarUrl={avatarUrl}
+                        verified={Boolean(owner?.is_verified)}
+                        subtitle={
+                          post.created_at
+                            ? new Date(post.created_at).toLocaleString()
+                            : ''
+                        }
+                      />
+                      {post.user_id === sessionUser.id && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeletePost(post.id)}
+                          className="text-xs text-slate-400 hover:text-rose-400"
+                        >
+                          Delete
+                        </button>
+                      )}
+                    </div>
                     {post.content && (
                       <p className="text-sm text-slate-100 whitespace-pre-wrap">{post.content}</p>
                     )}
@@ -841,7 +1000,16 @@ export default function App() {
                         className="w-full rounded-xl max-h-[460px] object-cover border border-slate-800"
                       />
                     )}
-                    <div className="pt-2 border-t border-slate-800/80 flex gap-4">
+                    <div className="pt-2 border-t border-slate-800/80 flex gap-5">
+                      <button
+                        type="button"
+                        onClick={() => handleTogglePostLike(post)}
+                        className={`text-xs ${
+                          isLiked ? 'text-rose-400 font-semibold' : 'text-slate-300 hover:text-amber-400'
+                        }`}
+                      >
+                        {isLiked ? '♥ Liked' : '♡ Like'}
+                      </button>
                       <button
                         type="button"
                         onClick={() => openComments('post', post)}
@@ -866,6 +1034,51 @@ export default function App() {
             onUploadReel={handleUploadReel}
             uploadingReel={uploadingReel}
           />
+        )}
+
+        {activeTab === 'notifications' && (
+          <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="text-sm font-semibold text-white">Notifications</div>
+              {unreadNotificationsCount > 0 && (
+                <button
+                  type="button"
+                  onClick={handleMarkAllNotificationsRead}
+                  className="text-xs text-amber-400 hover:underline"
+                >
+                  Mark all read
+                </button>
+              )}
+            </div>
+
+            {notifications.length === 0 ? (
+              <div className="text-sm text-slate-400 py-6 text-center">
+                No notifications yet.
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {notifications.map((notif) => (
+                  <button
+                    key={notif.id}
+                    type="button"
+                    onClick={() => handleMarkNotificationRead(notif)}
+                    className={`w-full text-left rounded-xl border p-3 transition ${
+                      notif.is_read
+                        ? 'border-slate-800 bg-slate-950/60 text-slate-400'
+                        : 'border-amber-400/40 bg-slate-950 text-white'
+                    }`}
+                  >
+                    <div className="text-sm">{notif.message || 'Activity update'}</div>
+                    {notif.created_at && (
+                      <div className="text-[11px] text-slate-500 mt-1">
+                        {new Date(notif.created_at).toLocaleString()}
+                      </div>
+                    )}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         )}
 
         {activeTab === 'messages' && (
