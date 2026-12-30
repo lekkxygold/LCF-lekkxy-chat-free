@@ -29,6 +29,17 @@ const getDisplayName = (record, fallbackProfile) => {
   return trimmed;
 };
 
+const formatLastSeen = (timestamp) => {
+  if (!timestamp) return 'Last seen recently';
+  const date = new Date(timestamp);
+  if (Number.isNaN(date.getTime())) return 'Last seen recently';
+  const diffSec = Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000));
+  if (diffSec < 90) return 'Online now';
+  if (diffSec < 3600) return `Last seen ${Math.floor(diffSec / 60)}m ago`;
+  if (diffSec < 86400) return `Last seen ${Math.floor(diffSec / 3600)}h ago`;
+  return `Last seen ${date.toLocaleDateString()}`;
+};
+
 const getReelMediaUrl = (reel) =>
   reel?.video_url ||
   reel?.media_url ||
@@ -100,6 +111,123 @@ const PublicAuthorBadge = ({ authorName, avatarUrl, verified = false, subtitle =
   </div>
 );
 
+const ReelSlide = ({ reel, ownerProfile, isMuted, onToggleMute, onLike, onOpenComments }) => {
+  const containerRef = useRef(null);
+  const videoRef = useRef(null);
+  const [isActive, setIsActive] = useState(false);
+
+  const authorName = getDisplayName(reel, ownerProfile);
+  const avatarUrl = reel.author_avatar || reel.avatar_url || ownerProfile?.avatar_url || '';
+  const mediaUrl = getReelMediaUrl(reel);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    const video = videoRef.current;
+    if (!container || !video || !mediaUrl) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          const visible = entry.isIntersecting && entry.intersectionRatio >= 0.6;
+          setIsActive(visible);
+          if (visible) {
+            video.play().catch(() => {});
+          } else {
+            video.pause();
+            video.currentTime = 0;
+          }
+        });
+      },
+      { threshold: [0.6] }
+    );
+
+    observer.observe(container);
+    return () => {
+      observer.disconnect();
+      video.pause();
+    };
+  }, [mediaUrl]);
+
+  useEffect(() => {
+    if (videoRef.current) {
+      videoRef.current.muted = isMuted;
+    }
+  }, [isMuted]);
+
+  const handleVideoTap = () => {
+    const video = videoRef.current;
+    if (!video) return;
+    if (video.paused) {
+      video.play().catch(() => {});
+    } else {
+      video.pause();
+    }
+  };
+
+  return (
+    <section
+      ref={containerRef}
+      className="relative w-full h-full snap-start flex items-center justify-center bg-black overflow-hidden"
+    >
+      {mediaUrl ? (
+        <video
+          ref={videoRef}
+          src={mediaUrl}
+          className="w-full h-full object-cover"
+          playsInline
+          loop
+          muted={isMuted}
+          preload="metadata"
+          onClick={handleVideoTap}
+        />
+      ) : (
+        <div className="text-slate-400 text-sm">Video unavailable</div>
+      )}
+
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-44 bg-gradient-to-t from-black/85 via-black/35 to-transparent" />
+
+      <button
+        type="button"
+        onClick={onToggleMute}
+        className="absolute top-3 right-3 z-20 rounded-full bg-black/70 border border-white/15 px-3 py-1 text-xs text-white"
+      >
+        {isMuted ? '🔇 Unmute' : '🔊 Sound'}
+      </button>
+
+      <div className="absolute left-4 right-16 bottom-5 z-10 space-y-2">
+        <PublicAuthorBadge
+          authorName={authorName}
+          avatarUrl={avatarUrl}
+          verified={Boolean(ownerProfile?.is_verified)}
+          subtitle={isActive ? 'Playing' : 'Paused'}
+        />
+        {reel.caption && (
+          <p className="text-sm text-slate-100 line-clamp-3">{reel.caption}</p>
+        )}
+      </div>
+
+      <div className="absolute right-3 bottom-6 z-10 flex flex-col items-center gap-4">
+        <button
+          type="button"
+          onClick={() => onLike(reel)}
+          className="w-11 h-11 rounded-full bg-slate-900/80 border border-white/15 text-white flex flex-col items-center justify-center text-xs hover:border-amber-400"
+        >
+          <span>♥</span>
+          <span>{reel.likes_count ?? 0}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => onOpenComments('reel', reel)}
+          className="w-11 h-11 rounded-full bg-slate-900/80 border border-white/15 text-white flex flex-col items-center justify-center text-xs hover:border-amber-400"
+        >
+          <span>💬</span>
+          <span>{reel.comments_count ?? 0}</span>
+        </button>
+      </div>
+    </section>
+  );
+};
+
 const ReelsFeed = ({
   reels,
   profilesById,
@@ -110,6 +238,7 @@ const ReelsFeed = ({
 }) => {
   const fileInputRef = useRef(null);
   const [caption, setCaption] = useState('');
+  const [isMuted, setIsMuted] = useState(true);
 
   const handleFileChange = async (e) => {
     const file = e.target.files?.[0];
@@ -152,68 +281,17 @@ const ReelsFeed = ({
         </div>
       ) : (
         <div className="w-full h-[calc(100vh-13rem)] min-h-[520px] max-w-md mx-auto overflow-y-scroll overflow-x-hidden snap-y snap-mandatory rounded-2xl bg-black border border-slate-800">
-          {reels.map((reel) => {
-            const ownerProfile = profilesById?.[reel.user_id];
-            const authorName = getDisplayName(reel, ownerProfile);
-            const avatarUrl =
-              reel.author_avatar ||
-              reel.avatar_url ||
-              ownerProfile?.avatar_url ||
-              '';
-            const mediaUrl = getReelMediaUrl(reel);
-
-            return (
-              <section
-                key={reel.id}
-                className="relative w-full h-full snap-start flex items-center justify-center bg-black overflow-hidden"
-              >
-                {mediaUrl ? (
-                  <video
-                    src={mediaUrl}
-                    className="w-full h-full object-cover"
-                    controls
-                    playsInline
-                    loop
-                    preload="metadata"
-                  />
-                ) : (
-                  <div className="text-slate-400 text-sm">Video unavailable</div>
-                )}
-
-                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-44 bg-gradient-to-t from-black/85 via-black/35 to-transparent" />
-
-                <div className="absolute left-4 right-16 bottom-5 z-10 space-y-2">
-                  <PublicAuthorBadge
-                    authorName={authorName}
-                    avatarUrl={avatarUrl}
-                    verified={Boolean(ownerProfile?.is_verified)}
-                  />
-                  {reel.caption && (
-                    <p className="text-sm text-slate-100 line-clamp-3">{reel.caption}</p>
-                  )}
-                </div>
-
-                <div className="absolute right-3 bottom-6 z-10 flex flex-col items-center gap-4">
-                  <button
-                    type="button"
-                    onClick={() => onLike(reel)}
-                    className="w-11 h-11 rounded-full bg-slate-900/80 border border-white/15 text-white flex flex-col items-center justify-center text-xs hover:border-amber-400"
-                  >
-                    <span>♥</span>
-                    <span>{reel.likes_count ?? 0}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onOpenComments('reel', reel)}
-                    className="w-11 h-11 rounded-full bg-slate-900/80 border border-white/15 text-white flex flex-col items-center justify-center text-xs hover:border-amber-400"
-                  >
-                    <span>💬</span>
-                    <span>{reel.comments_count ?? 0}</span>
-                  </button>
-                </div>
-              </section>
-            );
-          })}
+          {reels.map((reel) => (
+            <ReelSlide
+              key={reel.id}
+              reel={reel}
+              ownerProfile={profilesById?.[reel.user_id]}
+              isMuted={isMuted}
+              onToggleMute={() => setIsMuted((prev) => !prev)}
+              onLike={onLike}
+              onOpenComments={onOpenComments}
+            />
+          ))}
         </div>
       )}
     </div>
@@ -416,10 +494,7 @@ export default function App() {
       .from('posts')
       .select('id,user_id,user_name,username,author_name,author_avatar,content,image_url,created_at')
       .order('created_at', { ascending: false });
-
-    if (!error && Array.isArray(data)) {
-      setPosts(data);
-    }
+    if (!error && Array.isArray(data)) setPosts(data);
   };
 
   const loadReels = async () => {
@@ -427,25 +502,17 @@ export default function App() {
       .from('reels')
       .select('*')
       .order('created_at', { ascending: false });
-    if (!error && Array.isArray(data)) {
-      setReels(data);
-    }
+    if (!error && Array.isArray(data)) setReels(data);
   };
 
   const loadMessages = async (uid) => {
     if (!uid) return;
     const { data, error } = await supabase
       .from('messages')
-      .select('id,sender_id,recipient_id,text,image,created_at')
+      .select('id,sender_id,recipient_id,text,image,is_read,read_at,created_at')
       .or(`sender_id.eq.${uid},recipient_id.eq.${uid}`)
       .order('created_at', { ascending: true });
-    if (error) {
-      console.error('loadMessages error:', error.message);
-      return;
-    }
-    if (Array.isArray(data)) {
-      setMessages(data);
-    }
+    if (!error && Array.isArray(data)) setMessages(data);
   };
 
   const loadFriendships = async (uid) => {
@@ -454,9 +521,7 @@ export default function App() {
       .from('friendships')
       .select('*')
       .or(`user_id.eq.${uid},friend_id.eq.${uid}`);
-    if (!error && Array.isArray(data)) {
-      setFriendships(data);
-    }
+    if (!error && Array.isArray(data)) setFriendships(data);
   };
 
   const loadNotifications = async (uid) => {
@@ -466,29 +531,34 @@ export default function App() {
       .select('*')
       .eq('user_id', uid)
       .order('created_at', { ascending: false });
-    if (!error && Array.isArray(data)) {
-      setNotifications(data);
-    }
+    if (!error && Array.isArray(data)) setNotifications(data);
   };
 
   const createNotification = async (targetUserId, type, text) => {
     if (!targetUserId || targetUserId === sessionUser?.id) return;
-    const payload = {
-      id: createId('notif'),
-      user_id: targetUserId,
-      actor_id: sessionUser?.id || null,
-      type,
-      message: text,
-      is_read: false,
-    };
-    const { error } = await supabase.from('notifications').insert([payload]);
-    if (error) {
-      console.error('createNotification error:', error.message);
-    }
+    await supabase.from('notifications').insert([
+      {
+        id: createId('notif'),
+        user_id: targetUserId,
+        actor_id: sessionUser?.id || null,
+        type,
+        message: text,
+        is_read: false,
+      },
+    ]);
+  };
+
+  const touchLastSeen = async (uid) => {
+    if (!uid) return;
+    await supabase
+      .from('profiles')
+      .update({ last_seen: new Date().toISOString() })
+      .eq('id', uid);
   };
 
   useEffect(() => {
     if (!sessionUser?.id) return;
+    touchLastSeen(sessionUser.id);
     loadProfiles();
     loadPosts();
     loadReels();
@@ -496,37 +566,59 @@ export default function App() {
     loadFriendships(sessionUser.id);
     loadNotifications(sessionUser.id);
 
+    const heartbeat = setInterval(() => touchLastSeen(sessionUser.id), 60000);
+
     const channel = supabase
       .channel(`lcf-hub-${sessionUser.id}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'posts' }, () => {
-        loadPosts();
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'reels' }, () => {
-        loadReels();
-      })
-      .on(
-        'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'messages' },
-        (payload) => {
-          const row = payload.new;
-          if (row?.sender_id === sessionUser.id || row?.recipient_id === sessionUser.id) {
-            setMessages((prev) => (prev.some((m) => m.id === row.id) ? prev : [...prev, row]));
-          }
-        }
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'posts' }, () => loadPosts())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'reels' }, () => loadReels())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, () => loadProfiles())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'friendships' }, () =>
+        loadFriendships(sessionUser.id)
       )
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, (payload) => {
+        const row = payload.new || payload.old;
+        if (row?.sender_id === sessionUser.id || row?.recipient_id === sessionUser.id) {
+          loadMessages(sessionUser.id);
+        }
+      })
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'notifications', filter: `user_id=eq.${sessionUser.id}` },
-        () => {
-          loadNotifications(sessionUser.id);
-        }
+        () => loadNotifications(sessionUser.id)
       )
       .subscribe();
 
     return () => {
+      clearInterval(heartbeat);
       supabase.removeChannel(channel);
     };
   }, [sessionUser?.id]);
+
+  // Mark incoming messages in the active chat thread as READ
+  useEffect(() => {
+    if (!sessionUser?.id || !selectedFriendId || activeTab !== 'messages') return;
+    const unreadIncoming = messages.filter(
+      (m) => m.sender_id === selectedFriendId && m.recipient_id === sessionUser.id && !m.is_read
+    );
+    if (!unreadIncoming.length) return;
+
+    const nowIso = new Date().toISOString();
+    const ids = unreadIncoming.map((m) => m.id);
+    setMessages((prev) =>
+      prev.map((m) => (ids.includes(m.id) ? { ...m, is_read: true, read_at: nowIso } : m))
+    );
+    supabase
+      .from('messages')
+      .update({ is_read: true, read_at: nowIso })
+      .in('id', ids)
+      .then(() => {});
+  }, [activeTab, selectedFriendId, sessionUser?.id, messages]);
+
+  const openChatWith = (personId) => {
+    setSelectedFriendId(personId);
+    setActiveTab('messages');
+  };
 
   const handleAuthSubmit = async (e) => {
     e.preventDefault();
@@ -552,6 +644,7 @@ export default function App() {
           id: data.user.id,
           full_name: signupName.trim() || 'Member',
           username: signupName.trim().toLowerCase().replace(/\s+/g, '_') || 'member',
+          last_seen: new Date().toISOString(),
         });
       }
     }
@@ -574,9 +667,7 @@ export default function App() {
 
   const handlePublishPost = async (e) => {
     e.preventDefault();
-    if (!sessionUser?.id) return;
-    if (!postText.trim() && !postMediaFile) return;
-
+    if (!sessionUser?.id || (!postText.trim() && !postMediaFile)) return;
     setPublishingPost(true);
     try {
       let uploadedUrl = null;
@@ -585,23 +676,22 @@ export default function App() {
         uploadedUrl = uploaded.url;
       }
 
-      const payload = {
-        id: createId('post'),
-        user_id: sessionUser.id,
-        user_name: myDisplayName,
-        username: myProfile?.username || sessionUser.user_metadata?.username || null,
-        author_name: myDisplayName,
-        author_avatar: myProfile?.avatar_url || null,
-        content: postText.trim(),
-        image_url: uploadedUrl,
-      };
-
-      const { error } = await supabase.from('posts').insert([payload]);
+      const { error } = await supabase.from('posts').insert([
+        {
+          id: createId('post'),
+          user_id: sessionUser.id,
+          user_name: myDisplayName,
+          username: myProfile?.username || sessionUser.user_metadata?.username || null,
+          author_name: myDisplayName,
+          author_avatar: myProfile?.avatar_url || null,
+          content: postText.trim(),
+          image_url: uploadedUrl,
+        },
+      ]);
       if (error) {
         alert(`Failed to publish post: ${error.message}`);
         return;
       }
-
       setPostText('');
       clearPostMedia();
       await loadPosts();
@@ -614,19 +704,13 @@ export default function App() {
 
   const handleDeletePost = async (postId) => {
     const { error } = await supabase.from('posts').delete().eq('id', postId);
-    if (error) {
-      alert(`Failed to delete post: ${error.message}`);
-      return;
-    }
-    setPosts((prev) => prev.filter((p) => p.id !== postId));
+    if (!error) setPosts((prev) => prev.filter((p) => p.id !== postId));
   };
 
   const handleTogglePostLike = (post) => {
     setLikedPostIds((prev) => {
       const nextLiked = !prev[post.id];
-      if (nextLiked) {
-        createNotification(post.user_id, 'like', `${myDisplayName} liked your post.`);
-      }
+      if (nextLiked) createNotification(post.user_id, 'like', `${myDisplayName} liked your post.`);
       return { ...prev, [post.id]: nextLiked };
     });
   };
@@ -636,20 +720,20 @@ export default function App() {
     setUploadingReel(true);
     try {
       const uploaded = await uploadToCloudinary(file);
-      const payload = {
-        id: createId('reel'),
-        user_id: sessionUser.id,
-        author_name: myDisplayName,
-        username: myProfile?.username || sessionUser.user_metadata?.username || null,
-        author_avatar: myProfile?.avatar_url || null,
-        video_url: uploaded.url,
-        media_url: uploaded.url,
-        caption,
-        likes_count: 0,
-        comments_count: 0,
-      };
-
-      const { error } = await supabase.from('reels').insert([payload]);
+      const { error } = await supabase.from('reels').insert([
+        {
+          id: createId('reel'),
+          user_id: sessionUser.id,
+          author_name: myDisplayName,
+          username: myProfile?.username || sessionUser.user_metadata?.username || null,
+          author_avatar: myProfile?.avatar_url || null,
+          video_url: uploaded.url,
+          media_url: uploaded.url,
+          caption,
+          likes_count: 0,
+          comments_count: 0,
+        },
+      ]);
       if (error) {
         alert(`Failed to publish reel: ${error.message}`);
         return;
@@ -664,9 +748,7 @@ export default function App() {
 
   const handleLikeReel = async (reel) => {
     const nextCount = (reel.likes_count || 0) + 1;
-    setReels((prev) =>
-      prev.map((r) => (r.id === reel.id ? { ...r, likes_count: nextCount } : r))
-    );
+    setReels((prev) => prev.map((r) => (r.id === reel.id ? { ...r, likes_count: nextCount } : r)));
     await supabase.from('reels').update({ likes_count: nextCount }).eq('id', reel.id);
     await createNotification(reel.user_id, 'reel_like', `${myDisplayName} liked your reel.`);
   };
@@ -684,7 +766,6 @@ export default function App() {
   const submitComment = async (e) => {
     e.preventDefault();
     if (!sessionUser?.id || !commentTarget || !commentInput.trim()) return;
-
     const payload = {
       id: createId('cmt'),
       target_id: commentTarget.item.id,
@@ -693,64 +774,71 @@ export default function App() {
       author_name: myDisplayName,
       content: commentInput.trim(),
     };
-
     const { error } = await supabase.from('comments').insert([payload]);
-    if (error) {
-      alert(`Failed to post comment: ${error.message}`);
-      return;
-    }
-
-    setComments((prev) => [...prev, payload]);
-    setCommentInput('');
-    if (commentTarget.kind === 'reel') {
-      const nextCount = (commentTarget.item.comments_count || 0) + 1;
-      setReels((prev) =>
-        prev.map((r) =>
-          r.id === commentTarget.item.id ? { ...r, comments_count: nextCount } : r
-        )
+    if (!error) {
+      setComments((prev) => [...prev, payload]);
+      setCommentInput('');
+      await createNotification(
+        commentTarget.item.user_id,
+        'comment',
+        `${myDisplayName} commented on your ${commentTarget.kind}.`
       );
-      await supabase
-        .from('reels')
-        .update({ comments_count: nextCount })
-        .eq('id', commentTarget.item.id);
     }
-    await createNotification(
-      commentTarget.item.user_id,
-      'comment',
-      `${myDisplayName} commented on your ${commentTarget.kind}.`
-    );
   };
 
   const handleSendFriendRequest = async (targetUserId) => {
     if (!sessionUser?.id || targetUserId === sessionUser.id) return;
-    const alreadyConnected = friendships.some(
+    const existing = friendships.some(
       (f) =>
         (f.user_id === sessionUser.id && f.friend_id === targetUserId) ||
         (f.friend_id === sessionUser.id && f.user_id === targetUserId)
     );
-    if (alreadyConnected) return;
+    if (existing) return;
 
     const { error } = await supabase.from('friendships').insert([
       {
         id: createId('fr'),
         user_id: sessionUser.id,
         friend_id: targetUserId,
-        status: 'accepted',
+        status: 'pending',
       },
     ]);
     if (error) {
-      alert(`Failed to add friend: ${error.message}`);
+      alert(`Failed to send friend request: ${error.message}`);
       return;
     }
     await loadFriendships(sessionUser.id);
-    await createNotification(targetUserId, 'friend', `${myDisplayName} connected with you.`);
+    await createNotification(targetUserId, 'friend_request', `${myDisplayName} sent you a friend request.`);
+  };
+
+  const handleAcceptFriendRequest = async (requestRow) => {
+    const { error } = await supabase
+      .from('friendships')
+      .update({ status: 'accepted' })
+      .eq('id', requestRow.id);
+    if (error) {
+      alert(`Failed to accept request: ${error.message}`);
+      return;
+    }
+    await loadFriendships(sessionUser.id);
+    await createNotification(requestRow.user_id, 'friend_accepted', `${myDisplayName} accepted your friend request.`);
+  };
+
+  const handleDeclineFriendRequest = async (requestRow) => {
+    const { error } = await supabase
+      .from('friendships')
+      .delete()
+      .eq('id', requestRow.id);
+    if (error) {
+      alert(`Failed to decline request: ${error.message}`);
+      return;
+    }
+    await loadFriendships(sessionUser.id);
   };
 
   const handleSendMessage = async (e) => {
     e.preventDefault();
-    if (!sessionUser?.id || !selectedFriendId) return;
-    if (!messageText.trim() && !messageImageFile) return;
-
+    if (!sessionUser?.id || !selectedFriendId || (!messageText.trim() && !messageImageFile)) return;
     setSendingMessage(true);
     try {
       let imageUrl = null;
@@ -765,6 +853,7 @@ export default function App() {
         recipient_id: selectedFriendId,
         text: messageText.trim(),
         image: imageUrl,
+        is_read: false,
       };
 
       const { data, error } = await supabase
@@ -792,9 +881,7 @@ export default function App() {
   };
 
   const handleMarkNotificationRead = async (notif) => {
-    setNotifications((prev) =>
-      prev.map((n) => (n.id === notif.id ? { ...n, is_read: true } : n))
-    );
+    setNotifications((prev) => prev.map((n) => (n.id === notif.id ? { ...n, is_read: true } : n)));
     await supabase.from('notifications').update({ is_read: true }).eq('id', notif.id);
   };
 
@@ -813,6 +900,7 @@ export default function App() {
     const { error } = await supabase.from('profiles').upsert({
       id: sessionUser.id,
       ...updates,
+      last_seen: new Date().toISOString(),
     });
     if (error) {
       alert(`Failed to update profile: ${error.message}`);
@@ -822,6 +910,7 @@ export default function App() {
   };
 
   const handleSignOut = async () => {
+    await touchLastSeen(sessionUser?.id);
     await supabase.auth.signOut();
     setSession(null);
   };
@@ -845,7 +934,6 @@ export default function App() {
           <div className="text-xs text-slate-400">
             {authMode === 'login' ? 'Sign in to your account' : 'Create your LCF Hub account'}
           </div>
-
           {authMode === 'signup' && (
             <input
               type="text"
@@ -856,7 +944,6 @@ export default function App() {
               className="w-full rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-sm text-white"
             />
           )}
-
           <input
             type="email"
             required
@@ -865,7 +952,6 @@ export default function App() {
             placeholder="Email address"
             className="w-full rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-sm text-white"
           />
-
           <input
             type="password"
             required
@@ -874,16 +960,13 @@ export default function App() {
             placeholder="Password"
             className="w-full rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-sm text-white"
           />
-
           {authError && <div className="text-xs text-rose-400">{authError}</div>}
-
           <button
             type="submit"
             className="w-full rounded-xl bg-amber-400 text-slate-950 font-semibold py-2 text-sm hover:bg-amber-300"
           >
             {authMode === 'login' ? 'Sign In' : 'Sign Up'}
           </button>
-
           <button
             type="button"
             onClick={() => setAuthMode(authMode === 'login' ? 'signup' : 'login')}
@@ -897,11 +980,13 @@ export default function App() {
   }
 
   const allProfiles = Object.values(profilesById).filter((p) => p.id !== sessionUser.id);
+  const selectedPartner = selectedFriendId ? profilesById[selectedFriendId] : null;
   const threadMessages = messages.filter(
     (m) =>
       (m.sender_id === sessionUser.id && m.recipient_id === selectedFriendId) ||
       (m.sender_id === selectedFriendId && m.recipient_id === sessionUser.id)
   );
+  const lastThreadMessage = threadMessages[threadMessages.length - 1] || null;
 
   return (
     <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-[#0b0f17] text-slate-100 flex flex-col md:flex-row">
@@ -932,9 +1017,7 @@ export default function App() {
                 {badge > 0 && (
                   <span
                     className={`ml-2 px-2 py-0.5 rounded-full text-[11px] font-bold ${
-                      activeTab === key
-                        ? 'bg-slate-950 text-amber-400'
-                        : 'bg-rose-500 text-white'
+                      activeTab === key ? 'bg-slate-950 text-amber-400' : 'bg-rose-500 text-white'
                     }`}
                   >
                     {badge}
@@ -961,13 +1044,7 @@ export default function App() {
               onSubmit={handlePublishPost}
               className="rounded-2xl border border-slate-800 bg-slate-900/80 p-4 space-y-3"
             >
-              <div className="flex items-center justify-between">
-                <PublicAuthorBadge
-                  authorName={myDisplayName}
-                  avatarUrl={myProfile?.avatar_url}
-                />
-              </div>
-
+              <PublicAuthorBadge authorName={myDisplayName} avatarUrl={myProfile?.avatar_url} />
               <textarea
                 rows={3}
                 value={postText}
@@ -975,7 +1052,6 @@ export default function App() {
                 placeholder="Share an update with LCF Hub..."
                 className="w-full rounded-xl bg-slate-950 border border-slate-800 p-3 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
               />
-
               {postMediaPreview && (
                 <div className="relative rounded-xl overflow-hidden border border-slate-800 max-h-80">
                   {postMediaFile?.type?.startsWith('video/') ? (
@@ -992,7 +1068,6 @@ export default function App() {
                   </button>
                 </div>
               )}
-
               <div className="flex items-center justify-between">
                 <input
                   ref={postFileRef}
@@ -1036,11 +1111,7 @@ export default function App() {
                         authorName={authorName}
                         avatarUrl={avatarUrl}
                         verified={Boolean(owner?.is_verified)}
-                        subtitle={
-                          post.created_at
-                            ? new Date(post.created_at).toLocaleString()
-                            : ''
-                        }
+                        subtitle={post.created_at ? new Date(post.created_at).toLocaleString() : ''}
                       />
                       {post.user_id === sessionUser.id && (
                         <button
@@ -1055,8 +1126,8 @@ export default function App() {
                     {post.content && (
                       <p className="text-sm text-slate-100 whitespace-pre-wrap break-words">{post.content}</p>
                     )}
-                    {mediaUrl && (
-                      isVideoUrl(mediaUrl, post) ? (
+                    {mediaUrl &&
+                      (isVideoUrl(mediaUrl, post) ? (
                         <video
                           src={mediaUrl}
                           controls
@@ -1070,8 +1141,7 @@ export default function App() {
                           alt={authorName}
                           className="w-full rounded-xl max-h-[460px] object-cover border border-slate-800"
                         />
-                      )
-                    )}
+                      ))}
                     <div className="pt-2 border-t border-slate-800/80 flex gap-5">
                       <button
                         type="button"
@@ -1122,11 +1192,8 @@ export default function App() {
                 </button>
               )}
             </div>
-
             {notifications.length === 0 ? (
-              <div className="text-sm text-slate-400 py-6 text-center">
-                No notifications yet.
-              </div>
+              <div className="text-sm text-slate-400 py-6 text-center">No notifications yet.</div>
             ) : (
               <div className="space-y-2">
                 {notifications.map((notif) => (
@@ -1154,55 +1221,134 @@ export default function App() {
         )}
 
         {activeTab === 'messages' && (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 rounded-2xl border border-slate-800 bg-slate-900/70 p-4 min-h-[480px]">
-            <div className="space-y-1.5 border-b md:border-b-0 md:border-r border-slate-800 pb-3 md:pb-0 md:pr-3">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 rounded-2xl border border-slate-800 bg-slate-900/70 p-4 min-h-[500px]">
+            <div
+              className={`space-y-1.5 border-b md:border-b-0 md:border-r border-slate-800 pb-3 md:pb-0 md:pr-3 ${
+                selectedFriendId ? 'hidden md:block' : 'block'
+              }`}
+            >
               <div className="text-xs font-semibold uppercase text-slate-400 mb-2">Chats</div>
-              {allProfiles.map((person) => (
-                <button
-                  key={person.id}
-                  type="button"
-                  onClick={() => setSelectedFriendId(person.id)}
-                  className={`w-full text-left p-2.5 rounded-xl ${
-                    selectedFriendId === person.id ? 'bg-slate-800' : 'hover:bg-slate-800/60'
-                  }`}
-                >
-                  <PublicAuthorBadge
-                    authorName={getDisplayName(person)}
-                    avatarUrl={person.avatar_url}
-                  />
-                </button>
-              ))}
+              {allProfiles.map((person) => {
+                const peerMsgs = messages.filter(
+                  (m) =>
+                    (m.sender_id === sessionUser.id && m.recipient_id === person.id) ||
+                    (m.sender_id === person.id && m.recipient_id === sessionUser.id)
+                );
+                const lastMsg = peerMsgs[peerMsgs.length - 1];
+                return (
+                  <button
+                    key={person.id}
+                    type="button"
+                    onClick={() => openChatWith(person.id)}
+                    className={`w-full text-left p-2.5 rounded-xl space-y-1 ${
+                      selectedFriendId === person.id ? 'bg-slate-800' : 'hover:bg-slate-800/60'
+                    }`}
+                  >
+                    <PublicAuthorBadge
+                      authorName={getDisplayName(person)}
+                      avatarUrl={person.avatar_url}
+                      subtitle={formatLastSeen(person.last_seen || person.updated_at)}
+                    />
+                    {lastMsg && (
+                      <div className="text-xs text-slate-400 truncate pl-11">
+                        {lastMsg.text || (lastMsg.image ? 'Photo attachment' : '')}
+                      </div>
+                    )}
+                  </button>
+                );
+              })}
             </div>
 
-            <div className="md:col-span-2 flex flex-col justify-between min-w-0">
-              <div className="space-y-2 overflow-y-auto max-h-[360px] pr-1">
+            <div
+              className={`md:col-span-2 flex flex-col justify-between min-w-0 ${
+                selectedFriendId ? 'flex' : 'hidden md:flex'
+              }`}
+            >
+              {selectedPartner && (
+                <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-800">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedFriendId('')}
+                      className="md:hidden rounded-lg border border-slate-700 px-2.5 py-1 text-xs text-slate-200"
+                    >
+                      ← Back
+                    </button>
+                    <PublicAuthorBadge
+                      authorName={getDisplayName(selectedPartner)}
+                      avatarUrl={selectedPartner.avatar_url}
+                      subtitle={`${formatLastSeen(
+                        selectedPartner.last_seen || selectedPartner.updated_at
+                      )}${
+                        lastThreadMessage
+                          ? ` • Last msg: ${
+                              lastThreadMessage.text ||
+                              (lastThreadMessage.image ? 'Photo' : '')
+                            }`
+                          : ''
+                      }`}
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div className="space-y-2 overflow-y-auto max-h-[360px] pr-1 flex-1">
                 {!selectedFriendId ? (
                   <div className="text-sm text-slate-400">Select a member to chat.</div>
                 ) : (
-                  threadMessages.map((m) => (
-                    <div
-                      key={m.id}
-                      className={`max-w-[80%] rounded-2xl px-3.5 py-2 text-sm space-y-1.5 ${
-                        m.sender_id === sessionUser.id
-                          ? 'ml-auto bg-amber-400 text-slate-950 font-medium'
-                          : 'bg-slate-800 text-white'
-                      }`}
-                    >
-                      {m.image && (
-                        <img
-                          src={m.image}
-                          alt="Attachment"
-                          className="rounded-xl max-h-56 w-full object-cover"
-                        />
-                      )}
-                      {m.text && <div className="break-words">{m.text}</div>}
-                    </div>
-                  ))
+                  threadMessages.map((m) => {
+                    const mine = m.sender_id === sessionUser.id;
+                    const statusLabel = mine
+                      ? m.is_read
+                        ? 'Read ✓✓'
+                        : selectedPartner?.last_seen
+                        ? 'Delivered ✓✓'
+                        : 'Sent ✓'
+                      : '';
+
+                    return (
+                      <div
+                        key={m.id}
+                        className={`max-w-[80%] rounded-2xl px-3.5 py-2 text-sm space-y-1 ${
+                          mine
+                            ? 'ml-auto bg-amber-400 text-slate-950 font-medium'
+                            : 'bg-slate-800 text-white'
+                        }`}
+                      >
+                        {m.image && (
+                          <img
+                            src={m.image}
+                            alt="Attachment"
+                            className="rounded-xl max-h-56 w-full object-cover"
+                          />
+                        )}
+                        {m.text && <div className="break-words">{m.text}</div>}
+                        <div
+                          className={`text-[10px] flex items-center justify-end gap-1.5 ${
+                            mine ? 'text-slate-900/80' : 'text-slate-400'
+                          }`}
+                        >
+                          {m.created_at && (
+                            <span>
+                              {new Date(m.created_at).toLocaleTimeString([], {
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })}
+                            </span>
+                          )}
+                          {mine && <span>{statusLabel}</span>}
+                        </div>
+                      </div>
+                    );
+                  })
                 )}
               </div>
 
               {selectedFriendId && (
-                <form onSubmit={handleSendMessage} className="flex flex-wrap gap-2 pt-3 border-t border-slate-800">
+                <form
+                  onSubmit={handleSendMessage}
+                  className="flex flex-wrap gap-2 pt-3 mt-3 border-t border-slate-800"
+                >
                   <input
                     ref={messageFileRef}
                     type="file"
@@ -1240,11 +1386,17 @@ export default function App() {
         {activeTab === 'friends' && (
           <div className="space-y-3">
             {allProfiles.map((person) => {
-              const isFriend = friendships.some(
+              const relation = friendships.find(
                 (f) =>
                   (f.user_id === sessionUser.id && f.friend_id === person.id) ||
                   (f.friend_id === sessionUser.id && f.user_id === person.id)
               );
+              const isAccepted = relation?.status === 'accepted';
+              const incomingPending =
+                relation?.status === 'pending' && relation?.friend_id === sessionUser.id;
+              const outgoingPending =
+                relation?.status === 'pending' && relation?.user_id === sessionUser.id;
+
               return (
                 <div
                   key={person.id}
@@ -1253,27 +1405,51 @@ export default function App() {
                   <PublicAuthorBadge
                     authorName={getDisplayName(person)}
                     avatarUrl={person.avatar_url}
-                    subtitle={person.username ? `@${person.username}` : 'Member'}
+                    subtitle={formatLastSeen(person.last_seen || person.updated_at)}
                   />
-                  <div className="flex gap-2 shrink-0">
+                  <div className="flex flex-wrap gap-2 shrink-0">
                     <button
                       type="button"
-                      onClick={() => {
-                        setSelectedFriendId(person.id);
-                        setActiveTab('messages');
-                      }}
+                      onClick={() => openChatWith(person.id)}
                       className="rounded-xl border border-slate-700 px-3 py-1.5 text-xs text-slate-200 hover:bg-slate-800"
                     >
                       Message
                     </button>
-                    <button
-                      type="button"
-                      disabled={isFriend}
-                      onClick={() => handleSendFriendRequest(person.id)}
-                      className="rounded-xl bg-amber-400 text-slate-950 font-semibold px-3 py-1.5 text-xs disabled:opacity-50"
-                    >
-                      {isFriend ? 'Friends' : 'Add Friend'}
-                    </button>
+
+                    {incomingPending ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => handleAcceptFriendRequest(relation)}
+                          className="rounded-xl bg-emerald-400 text-slate-950 font-semibold px-3 py-1.5 text-xs hover:bg-emerald-300"
+                        >
+                          Accept
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeclineFriendRequest(relation)}
+                          className="rounded-xl bg-rose-500 text-white font-semibold px-3 py-1.5 text-xs hover:bg-rose-400"
+                        >
+                          Decline
+                        </button>
+                      </>
+                    ) : isAccepted ? (
+                      <span className="rounded-xl bg-slate-800 text-amber-400 font-semibold px-3 py-1.5 text-xs">
+                        Friends
+                      </span>
+                    ) : outgoingPending ? (
+                      <span className="rounded-xl bg-slate-800 text-slate-400 px-3 py-1.5 text-xs">
+                        Pending
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handleSendFriendRequest(person.id)}
+                        className="rounded-xl bg-amber-400 text-slate-950 font-semibold px-3 py-1.5 text-xs hover:bg-amber-300"
+                      >
+                        Add Friend
+                      </button>
+                    )}
                   </div>
                 </div>
               );
@@ -1302,8 +1478,8 @@ export default function App() {
                     className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 space-y-2"
                   >
                     {p.content && <p className="text-sm text-slate-100">{p.content}</p>}
-                    {p.image_url && (
-                      isVideoUrl(p.image_url, p) ? (
+                    {p.image_url &&
+                      (isVideoUrl(p.image_url, p) ? (
                         <video
                           src={p.image_url}
                           controls
@@ -1317,8 +1493,7 @@ export default function App() {
                           alt={myDisplayName}
                           className="w-full rounded-xl max-h-96 object-cover"
                         />
-                      )
-                    )}
+                      ))}
                   </div>
                 ))}
             </div>
