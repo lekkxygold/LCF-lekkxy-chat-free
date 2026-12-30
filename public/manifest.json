@@ -1,6 +1,13 @@
+
 {
+  "id": "/",
   "short_name": "LCF Hub",
   "name": "LCF Social Hub",
+  "description": "Connect. Chat. Stay Connected. Your community, conversations and social updates in one place.",
+  "categories": [
+    "social",
+    "communication"
+  ],
   "icons": [
     {
       "src": "/logo192.png?v=1.0.1",
