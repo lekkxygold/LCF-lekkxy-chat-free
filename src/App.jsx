@@ -5,6 +5,13 @@ const CLOUDINARY_CLOUD_NAME = 'xis4bzwm';
 const CLOUDINARY_UPLOAD_PRESET = 'lcf_hub_unsigned';
 const MAX_GROUP_MEMBERS = 400;
 
+const DAILY_POINTS = 5;
+const REFERRAL_POINTS = 80;
+const REDEEM_POINTS_COST = 2000;
+const REDEEM_NAIRA_VALUE = 1000;
+const VERIFIED_BADGE_COST = 500;
+const REACTION_EMOJIS = ['👍', '❤️', '😂', '🔥', '👏'];
+
 const normalizeHandle = (value) =>
   String(value || '')
     .trim()
@@ -84,21 +91,14 @@ const isVideoUrl = (url, record) => {
     return true;
   }
   const clean = String(url).toLowerCase();
-  return (
-    clean.includes('/video/upload/') ||
-    /\.(mp4|webm|mov|m4v|ogg)(\?|$)/.test(clean)
-  );
+  return clean.includes('/video/upload/') || /\.(mp4|webm|mov|m4v|ogg)(\?|$)/.test(clean);
 };
 
 const uploadToCloudinary = async (fileOrBlob, forcedType = null) => {
   const mime = fileOrBlob?.type || '';
   const resourceType =
     forcedType ||
-    (mime.startsWith('video/')
-      ? 'video'
-      : mime.startsWith('audio/')
-      ? 'video' // Cloudinary accepts audio under video/upload
-      : 'image');
+    (mime.startsWith('video/') || mime.startsWith('audio/') ? 'video' : 'image');
 
   const endpoint = `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/${resourceType}/upload`;
   const formData = new FormData();
@@ -361,130 +361,6 @@ const ReelsFeed = ({
   );
 };
 
-const PrivateAccountSettings = ({
-  sessionUser,
-  profile,
-  isLekkxygold,
-  onSaveProfile,
-  onSignOut,
-}) => {
-  const [fullName, setFullName] = useState(profile?.full_name || profile?.username || '');
-  const [username, setUsername] = useState(profile?.username || '');
-  const [bio, setBio] = useState(profile?.bio || '');
-  const [isVerified, setIsVerified] = useState(Boolean(profile?.is_verified || isLekkxygold));
-  const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    setFullName(profile?.full_name || profile?.username || '');
-    setUsername(profile?.username || '');
-    setBio(profile?.bio || '');
-    setIsVerified(Boolean(profile?.is_verified || isLekkxygold));
-  }, [profile, isLekkxygold]);
-
-  if (!sessionUser?.id) return null;
-
-  const ownerName = getDisplayName(profile, {
-    username: sessionUser.user_metadata?.username,
-    full_name: sessionUser.user_metadata?.full_name,
-  });
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setSaving(true);
-    try {
-      const cleanHandle = username.trim().replace(/^@+/, '');
-      await onSaveProfile({
-        full_name: fullName.trim() || ownerName,
-        username: cleanHandle,
-        bio: bio.trim(),
-        is_verified: cleanHandle.toLowerCase() === 'lekkxygold' ? true : Boolean(isVerified),
-      });
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <div className="space-y-5 max-w-2xl">
-      <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 space-y-3">
-        <div className="text-sm font-semibold text-amber-400 flex items-center gap-2">
-          <span>Private Account Credentials (Visible Only to You)</span>
-          {(profile?.is_verified || isLekkxygold) && <VerifiedBadge />}
-        </div>
-        <div className="text-xs text-slate-300">
-          Display Name: <span className="text-white font-medium">{ownerName}</span>
-        </div>
-        <div className="text-xs text-slate-300">
-          Email: <span className="text-white font-mono">{sessionUser.email || 'Not set'}</span>
-        </div>
-        <div className="text-xs text-slate-300">
-          User ID: <span className="text-white font-mono">{sessionUser.id}</span>
-        </div>
-      </div>
-
-      <form
-        onSubmit={handleSubmit}
-        className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 space-y-4"
-      >
-        <div className="text-sm font-semibold text-white">Public Profile Settings</div>
-        <div className="space-y-1">
-          <label className="text-xs text-slate-400">Display Name</label>
-          <input
-            type="text"
-            value={fullName}
-            onChange={(e) => setFullName(e.target.value)}
-            className="w-full rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-sm text-white"
-          />
-        </div>
-        <div className="space-y-1">
-          <label className="text-xs text-slate-400">Username</label>
-          <input
-            type="text"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            className="w-full rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-sm text-white"
-          />
-        </div>
-        <div className="space-y-1">
-          <label className="text-xs text-slate-400">Bio</label>
-          <textarea
-            rows={3}
-            value={bio}
-            onChange={(e) => setBio(e.target.value)}
-            className="w-full rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-sm text-white"
-          />
-        </div>
-        <label className="flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={isVerified || isLekkxygold}
-            disabled={isLekkxygold}
-            onChange={(e) => setIsVerified(e.target.checked)}
-            className="rounded border-slate-700"
-          />
-          <span>Verified Badge {isLekkxygold ? '(Permanent for @lekkxygold)' : ''}</span>
-        </label>
-        <div className="flex flex-wrap gap-3">
-          <button
-            type="submit"
-            disabled={saving}
-            className="rounded-xl bg-amber-400 text-slate-950 font-semibold px-4 py-2 text-sm hover:bg-amber-300 disabled:opacity-50"
-          >
-            {saving ? 'Saving...' : 'Save Profile'}
-          </button>
-          <button
-            type="button"
-            onClick={onSignOut}
-            className="rounded-xl border border-slate-700 text-slate-200 px-4 py-2 text-sm hover:bg-slate-800"
-          >
-            Sign Out
-          </button>
-        </div>
-      </form>
-    </div>
-  );
-};
-
 const ChatComposer = ({
   text,
   setText,
@@ -592,6 +468,194 @@ const ChatComposer = ({
   );
 };
 
+const PrivateAccountSettings = ({
+  sessionUser,
+  profile,
+  isLekkxygold,
+  points,
+  redemptions,
+  onClaimDaily,
+  onBuyVerified,
+  onRequestRedeem,
+  onSaveProfile,
+  onSignOut,
+}) => {
+  const [fullName, setFullName] = useState(profile?.full_name || profile?.username || '');
+  const [username, setUsername] = useState(profile?.username || '');
+  const [bio, setBio] = useState(profile?.bio || '');
+  const [payoutDetails, setPayoutDetails] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    setFullName(profile?.full_name || profile?.username || '');
+    setUsername(profile?.username || '');
+    setBio(profile?.bio || '');
+  }, [profile]);
+
+  if (!sessionUser?.id) return null;
+
+  const ownerName = getDisplayName(profile, {
+    username: sessionUser.user_metadata?.username,
+    full_name: sessionUser.user_metadata?.full_name,
+  });
+  const hasBadge = Boolean(profile?.is_verified || isLekkxygold);
+  const myRefCode = profile?.referral_code || sessionUser.id.slice(0, 8);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      const cleanHandle = username.trim().replace(/^@+/, '');
+      await onSaveProfile({
+        full_name: fullName.trim() || ownerName,
+        username: cleanHandle,
+        bio: bio.trim(),
+        is_verified: cleanHandle.toLowerCase() === 'lekkxygold' ? true : Boolean(profile?.is_verified),
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="space-y-5 max-w-2xl">
+      <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 space-y-3">
+        <div className="text-sm font-semibold text-amber-400 flex items-center gap-2">
+          <span>Private Account Credentials (Visible Only to You)</span>
+          {hasBadge && <VerifiedBadge />}
+        </div>
+        <div className="text-xs text-slate-300">
+          Display Name: <span className="text-white font-medium">{ownerName}</span>
+        </div>
+        <div className="text-xs text-slate-300">
+          Email: <span className="text-white font-mono">{sessionUser.email || 'Not set'}</span>
+        </div>
+        <div className="text-xs text-slate-300">
+          User ID: <span className="text-white font-mono">{sessionUser.id}</span>
+        </div>
+        <div className="text-xs text-slate-300">
+          Referral Code: <span className="text-amber-300 font-mono">{myRefCode}</span> (80 pts per referral)
+        </div>
+      </div>
+
+      <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="text-sm font-semibold text-white">Points Wallet &amp; Rewards</div>
+            <div className="text-xs text-slate-400">
+              Balance: <span className="text-amber-400 font-bold">{points} pts</span> • Daily +{DAILY_POINTS} pts • Referral +{REFERRAL_POINTS} pts
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={onClaimDaily}
+              className="rounded-xl bg-emerald-400 text-slate-950 font-semibold px-3 py-1.5 text-xs hover:bg-emerald-300"
+            >
+              Claim Daily +{DAILY_POINTS}
+            </button>
+            {!hasBadge && (
+              <button
+                type="button"
+                onClick={onBuyVerified}
+                className="rounded-xl bg-sky-500 text-white font-semibold px-3 py-1.5 text-xs hover:bg-sky-400"
+              >
+                Buy Verified ({VERIFIED_BADGE_COST} pts)
+              </button>
+            )}
+          </div>
+        </div>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            onRequestRedeem(payoutDetails);
+            setPayoutDetails('');
+          }}
+          className="flex flex-col sm:flex-row gap-2 pt-2 border-t border-slate-800"
+        >
+          <input
+            type="text"
+            required
+            value={payoutDetails}
+            onChange={(e) => setPayoutDetails(e.target.value)}
+            placeholder="Bank / OPay / Payoneer payout details"
+            className="flex-1 rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-xs text-white"
+          />
+          <button
+            type="submit"
+            disabled={points < REDEEM_POINTS_COST}
+            className="rounded-xl bg-amber-400 text-slate-950 font-semibold px-4 py-2 text-xs disabled:opacity-40"
+          >
+            Redeem {REDEEM_POINTS_COST} pts = ₦{REDEEM_NAIRA_VALUE}
+          </button>
+        </form>
+
+        {redemptions.length > 0 && (
+          <div className="space-y-1.5 text-xs">
+            {redemptions.map((r) => (
+              <div key={r.id} className="flex justify-between rounded-lg bg-slate-950 px-3 py-2 text-slate-300">
+                <span>{r.points_spent} pts → ₦{r.naira_amount}</span>
+                <span className="text-amber-300 uppercase">{r.status}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <form
+        onSubmit={handleSubmit}
+        className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 space-y-4"
+      >
+        <div className="text-sm font-semibold text-white">Public Profile Settings</div>
+        <div className="space-y-1">
+          <label className="text-xs text-slate-400">Display Name</label>
+          <input
+            type="text"
+            value={fullName}
+            onChange={(e) => setFullName(e.target.value)}
+            className="w-full rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-sm text-white"
+          />
+        </div>
+        <div className="space-y-1">
+          <label className="text-xs text-slate-400">Username</label>
+          <input
+            type="text"
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            className="w-full rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-sm text-white"
+          />
+        </div>
+        <div className="space-y-1">
+          <label className="text-xs text-slate-400">Bio</label>
+          <textarea
+            rows={3}
+            value={bio}
+            onChange={(e) => setBio(e.target.value)}
+            className="w-full rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-sm text-white"
+          />
+        </div>
+        <div className="flex flex-wrap gap-3">
+          <button
+            type="submit"
+            disabled={saving}
+            className="rounded-xl bg-amber-400 text-slate-950 font-semibold px-4 py-2 text-sm hover:bg-amber-300 disabled:opacity-50"
+          >
+            {saving ? 'Saving...' : 'Save Profile'}
+          </button>
+          <button
+            type="button"
+            onClick={onSignOut}
+            className="rounded-xl border border-slate-700 text-slate-200 px-4 py-2 text-sm hover:bg-slate-800"
+          >
+            Sign Out
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+};
+
 export default function App() {
   const [session, setSession] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
@@ -599,19 +663,23 @@ export default function App() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [signupName, setSignupName] = useState('');
+  const [referralInput, setReferralInput] = useState('');
   const [authError, setAuthError] = useState('');
 
   const [activeTab, setActiveTab] = useState('home');
   const [profilesById, setProfilesById] = useState({});
   const [posts, setPosts] = useState([]);
+  const [postLikes, setPostLikes] = useState([]);
   const [reels, setReels] = useState([]);
   const [messages, setMessages] = useState([]);
+  const [reactions, setReactions] = useState([]);
   const [friendships, setFriendships] = useState([]);
   const [notifications, setNotifications] = useState([]);
   const [groups, setGroups] = useState([]);
   const [groupMembers, setGroupMembers] = useState([]);
+  const [groupBans, setGroupBans] = useState([]);
   const [reports, setReports] = useState([]);
-  const [likedPostIds, setLikedPostIds] = useState({});
+  const [redemptions, setRedemptions] = useState([]);
   const [typingUsersByThread, setTypingUsersByThread] = useState({});
 
   const [postText, setPostText] = useState('');
@@ -629,11 +697,14 @@ export default function App() {
   const [selectedGroupId, setSelectedGroupId] = useState('');
   const [newGroupName, setNewGroupName] = useState('');
   const [newGroupDesc, setNewGroupDesc] = useState('');
+  const [newGroupPrivacy, setNewGroupPrivacy] = useState('public');
+  const [newGroupAvatarFile, setNewGroupAvatarFile] = useState(null);
   const [groupText, setGroupText] = useState('');
   const [groupMediaFile, setGroupMediaFile] = useState(null);
   const [groupVoiceBlob, setGroupVoiceBlob] = useState(null);
   const [sendingGroupMsg, setSendingGroupMsg] = useState(false);
   const [showGroupActivity, setShowGroupActivity] = useState(false);
+  const [inviteFriendId, setInviteFriendId] = useState('');
 
   const [commentTarget, setCommentTarget] = useState(null);
   const [comments, setComments] = useState([]);
@@ -662,11 +733,11 @@ export default function App() {
     [myProfile, sessionUser]
   );
 
+  const myPoints = Number(myProfile?.points ?? 0);
   const unreadNotificationsCount = useMemo(
     () => notifications.filter((n) => !n.is_read).length,
     [notifications]
   );
-
   const pendingReportsCount = useMemo(
     () => reports.filter((r) => r.status === 'pending').length,
     [reports]
@@ -709,6 +780,11 @@ export default function App() {
     if (!error && Array.isArray(data)) setPosts(data);
   };
 
+  const loadPostLikes = async () => {
+    const { data, error } = await supabase.from('post_likes').select('*');
+    if (!error && Array.isArray(data)) setPostLikes(data);
+  };
+
   const loadReels = async () => {
     const { data, error } = await supabase
       .from('reels')
@@ -717,13 +793,17 @@ export default function App() {
     if (!error && Array.isArray(data)) setReels(data);
   };
 
-  const loadMessages = async (uid) => {
-    if (!uid) return;
+  const loadMessages = async () => {
     const { data, error } = await supabase
       .from('messages')
       .select('id,sender_id,recipient_id,group_id,text,image,audio_url,media_type,is_read,read_at,created_at')
       .order('created_at', { ascending: true });
     if (!error && Array.isArray(data)) setMessages(data);
+  };
+
+  const loadReactions = async () => {
+    const { data, error } = await supabase.from('message_reactions').select('*');
+    if (!error && Array.isArray(data)) setReactions(data);
   };
 
   const loadFriendships = async (uid) => {
@@ -758,13 +838,27 @@ export default function App() {
     if (!error && Array.isArray(data)) setGroupMembers(data);
   };
 
-  const loadReports = async (uid) => {
-    if (!uid) return;
+  const loadGroupBans = async () => {
+    const { data, error } = await supabase.from('group_bans').select('*');
+    if (!error && Array.isArray(data)) setGroupBans(data);
+  };
+
+  const loadReports = async () => {
     const { data, error } = await supabase
       .from('reports')
       .select('*')
       .order('created_at', { ascending: false });
     if (!error && Array.isArray(data)) setReports(data);
+  };
+
+  const loadRedemptions = async (uid) => {
+    if (!uid) return;
+    const { data, error } = await supabase
+      .from('point_redemptions')
+      .select('*')
+      .eq('user_id', uid)
+      .order('created_at', { ascending: false });
+    if (!error && Array.isArray(data)) setRedemptions(data);
   };
 
   const notifyUserAndLekkxygold = async (targetUserId, type, text, includeLekkxygold = false) => {
@@ -793,10 +887,7 @@ export default function App() {
 
   const touchLastSeen = async (uid) => {
     if (!uid) return;
-    await supabase
-      .from('profiles')
-      .update({ last_seen: new Date().toISOString() })
-      .eq('id', uid);
+    await supabase.from('profiles').update({ last_seen: new Date().toISOString() }).eq('id', uid);
   };
 
   useEffect(() => {
@@ -804,19 +895,24 @@ export default function App() {
     touchLastSeen(sessionUser.id);
     loadProfiles();
     loadPosts();
+    loadPostLikes();
     loadReels();
-    loadMessages(sessionUser.id);
+    loadMessages();
+    loadReactions();
     loadFriendships(sessionUser.id);
     loadNotifications(sessionUser.id);
     loadGroups();
     loadGroupMembers();
-    loadReports(sessionUser.id);
+    loadGroupBans();
+    loadReports();
+    loadRedemptions(sessionUser.id);
 
     const heartbeat = setInterval(() => touchLastSeen(sessionUser.id), 60000);
 
     const channel = supabase
-      .channel(`lcf-hub-${sessionUser.id}`)
+      .channel(`lcf-hub-v2-${sessionUser.id}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'posts' }, () => loadPosts())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'post_likes' }, () => loadPostLikes())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'reels' }, () => loadReels())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, () => loadProfiles())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'friendships' }, () =>
@@ -826,11 +922,11 @@ export default function App() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'group_members' }, () =>
         loadGroupMembers()
       )
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'reports' }, () =>
-        loadReports(sessionUser.id)
-      )
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, () =>
-        loadMessages(sessionUser.id)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'group_bans' }, () => loadGroupBans())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'reports' }, () => loadReports())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, () => loadMessages())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'message_reactions' }, () =>
+        loadReactions()
       )
       .on(
         'postgres_changes',
@@ -841,10 +937,9 @@ export default function App() {
 
     const typingChannel = supabase.channel('lcf-typing').on('broadcast', { event: 'typing' }, ({ payload }) => {
       if (!payload?.userId || payload.userId === sessionUser.id) return;
-      const key = payload.threadKey;
       setTypingUsersByThread((prev) => ({
         ...prev,
-        [key]: payload.isTyping ? payload.name || 'Member' : '',
+        [payload.threadKey]: payload.isTyping ? payload.name || 'Member' : '',
       }));
     });
     typingChannel.subscribe();
@@ -857,7 +952,6 @@ export default function App() {
     };
   }, [sessionUser?.id]);
 
-  // Broadcast typing state lightly
   useEffect(() => {
     const ch = presenceChannelRef.current;
     if (!ch || !sessionUser?.id) return;
@@ -869,7 +963,6 @@ export default function App() {
         : '';
     if (!activeThread) return;
 
-    const hasDraft = Boolean(dmText.trim() || groupText.trim());
     ch.send({
       type: 'broadcast',
       event: 'typing',
@@ -877,12 +970,11 @@ export default function App() {
         userId: sessionUser.id,
         name: myDisplayName,
         threadKey: activeThread,
-        isTyping: hasDraft,
+        isTyping: Boolean(dmText.trim() || groupText.trim()),
       },
     });
   }, [dmText, groupText, activeTab, selectedFriendId, selectedGroupId, sessionUser?.id, myDisplayName]);
 
-  // Mark incoming DMs in active thread as READ
   useEffect(() => {
     if (!sessionUser?.id || !selectedFriendId || activeTab !== 'messages') return;
     const unreadIncoming = messages.filter(
@@ -893,17 +985,12 @@ export default function App() {
         !m.is_read
     );
     if (!unreadIncoming.length) return;
-
     const nowIso = new Date().toISOString();
     const ids = unreadIncoming.map((m) => m.id);
     setMessages((prev) =>
       prev.map((m) => (ids.includes(m.id) ? { ...m, is_read: true, read_at: nowIso } : m))
     );
-    supabase
-      .from('messages')
-      .update({ is_read: true, read_at: nowIso })
-      .in('id', ids)
-      .then(() => {});
+    supabase.from('messages').update({ is_read: true, read_at: nowIso }).in('id', ids).then(() => {});
   }, [activeTab, selectedFriendId, sessionUser?.id, messages]);
 
   const openChatWith = (personId) => {
@@ -922,23 +1009,123 @@ export default function App() {
       const { data, error } = await supabase.auth.signUp({
         email,
         password,
-        options: {
-          data: {
-            full_name: signupName.trim() || 'Member',
-            username: cleanHandle,
-          },
-        },
+        options: { data: { full_name: signupName.trim() || 'Member', username: cleanHandle } },
       });
       if (error) {
         setAuthError(error.message);
       } else if (data.user?.id) {
+        const refCode = referralInput.trim().toLowerCase();
+        const referrer = Object.values(profilesById).find(
+          (p) => (p.referral_code || p.id?.slice(0, 8))?.toLowerCase() === refCode
+        );
         await supabase.from('profiles').upsert({
           id: data.user.id,
           full_name: signupName.trim() || 'Member',
           username: cleanHandle,
+          referral_code: data.user.id.slice(0, 8),
+          referred_by: referrer?.id || null,
+          points: referrer ? DAILY_POINTS : 0,
           is_verified: cleanHandle === 'lekkxygold',
           last_seen: new Date().toISOString(),
         });
+        if (referrer?.id) {
+          await supabase
+            .from('profiles')
+            .update({ points: Number(referrer.points || 0) + REFERRAL_POINTS })
+            .eq('id', referrer.id);
+          await notifyUserAndLekkxygold(
+            referrer.id,
+            'referral',
+            `${myDisplayName || cleanHandle} joined with your referral (+${REFERRAL_POINTS} pts).`
+          );
+        }
+      }
+    }
+  };
+
+  const handleClaimDailyPoints = async () => {
+    if (!sessionUser?.id) return;
+    const lastClaim = myProfile?.last_daily_claim ? new Date(myProfile.last_daily_claim).getTime() : 0;
+    const dayMs = 24 * 60 * 60 * 1000;
+    if (Date.now() - lastClaim < dayMs) {
+      alert('You already claimed your daily 5 points today. Come back in 24 hours.');
+      return;
+    }
+    const nowIso = new Date().toISOString();
+    const nextPoints = myPoints + DAILY_POINTS;
+    const { error } = await supabase
+      .from('profiles')
+      .update({ points: nextPoints, last_daily_claim: nowIso })
+      .eq('id', sessionUser.id);
+    if (error) {
+      alert(`Claim failed: ${error.message}`);
+      return;
+    }
+    await loadProfiles();
+    alert(`Claimed +${DAILY_POINTS} daily points!`);
+  };
+
+  const handleBuyVerifiedBadge = async () => {
+    if (!sessionUser?.id) return;
+    if (myPoints < VERIFIED_BADGE_COST) {
+      alert(`You need ${VERIFIED_BADGE_COST} points to buy the Verified badge.`);
+      return;
+    }
+    const { error } = await supabase
+      .from('profiles')
+      .update({ points: myPoints - VERIFIED_BADGE_COST, is_verified: true })
+      .eq('id', sessionUser.id);
+    if (error) {
+      alert(`Purchase failed: ${error.message}`);
+      return;
+    }
+    await loadProfiles();
+    alert('Verified badge unlocked!');
+  };
+
+  const handleRequestRedeem = async (payoutDetails) => {
+    if (!sessionUser?.id || myPoints < REDEEM_POINTS_COST) return;
+    const { error: insErr } = await supabase.from('point_redemptions').insert([
+      {
+        id: createId('rdm'),
+        user_id: sessionUser.id,
+        points_spent: REDEEM_POINTS_COST,
+        naira_amount: REDEEM_NAIRA_VALUE,
+        payout_details: payoutDetails.trim(),
+        status: 'pending',
+      },
+    ]);
+    if (insErr) {
+      alert(`Redemption failed: ${insErr.message}`);
+      return;
+    }
+    await supabase
+      .from('profiles')
+      .update({ points: myPoints - REDEEM_POINTS_COST })
+      .eq('id', sessionUser.id);
+    await notifyUserAndLekkxygold(
+      null,
+      'redemption',
+      `${myDisplayName} requested ₦${REDEEM_NAIRA_VALUE} redemption (${REDEEM_POINTS_COST} pts).`,
+      true
+    );
+    await loadProfiles();
+    await loadRedemptions(sessionUser.id);
+    alert(`Redemption requested for ₦${REDEEM_NAIRA_VALUE}.`);
+  };
+
+  const handleTogglePostLike = async (post) => {
+    if (!sessionUser?.id) return;
+    const existing = postLikes.find((l) => l.post_id === post.id && l.user_id === sessionUser.id);
+    if (existing) {
+      setPostLikes((prev) => prev.filter((l) => l.id !== existing.id));
+      await supabase.from('post_likes').delete().eq('id', existing.id);
+    } else {
+      const row = { id: createId('like'), post_id: post.id, user_id: sessionUser.id };
+      setPostLikes((prev) => [...prev, row]);
+      const { error } = await supabase.from('post_likes').insert([row]);
+      if (!error) {
+        await notifyUserAndLekkxygold(post.user_id, 'like', `${myDisplayName} liked your post.`);
       }
     }
   };
@@ -997,16 +1184,6 @@ export default function App() {
   const handleDeletePost = async (postId) => {
     const { error } = await supabase.from('posts').delete().eq('id', postId);
     if (!error) setPosts((prev) => prev.filter((p) => p.id !== postId));
-  };
-
-  const handleTogglePostLike = (post) => {
-    setLikedPostIds((prev) => {
-      const nextLiked = !prev[post.id];
-      if (nextLiked) {
-        notifyUserAndLekkxygold(post.user_id, 'like', `${myDisplayName} liked your post.`);
-      }
-      return { ...prev, [post.id]: nextLiked };
-    });
   };
 
   const handleUploadReel = async (file, caption) => {
@@ -1090,49 +1267,42 @@ export default function App() {
     if (existing) return;
 
     const { error } = await supabase.from('friendships').insert([
-      {
-        id: createId('fr'),
-        user_id: sessionUser.id,
-        friend_id: targetUserId,
-        status: 'pending',
-      },
+      { id: createId('fr'), user_id: sessionUser.id, friend_id: targetUserId, status: 'pending' },
     ]);
     if (error) {
       alert(`Failed to send friend request: ${error.message}`);
       return;
     }
     await loadFriendships(sessionUser.id);
-    await notifyUserAndLekkxygold(
-      targetUserId,
-      'friend_request',
-      `${myDisplayName} sent you a friend request.`
-    );
+    await notifyUserAndLekkxygold(targetUserId, 'friend_request', `${myDisplayName} sent you a friend request.`);
   };
 
   const handleAcceptFriendRequest = async (requestRow) => {
-    const { error } = await supabase
-      .from('friendships')
-      .update({ status: 'accepted' })
-      .eq('id', requestRow.id);
-    if (error) {
-      alert(`Failed to accept request: ${error.message}`);
-      return;
+    const { error } = await supabase.from('friendships').update({ status: 'accepted' }).eq('id', requestRow.id);
+    if (!error) {
+      await loadFriendships(sessionUser.id);
+      await notifyUserAndLekkxygold(requestRow.user_id, 'friend_accepted', `${myDisplayName} accepted your friend request.`);
     }
-    await loadFriendships(sessionUser.id);
-    await notifyUserAndLekkxygold(
-      requestRow.user_id,
-      'friend_accepted',
-      `${myDisplayName} accepted your friend request.`
-    );
   };
 
   const handleDeclineFriendRequest = async (requestRow) => {
     const { error } = await supabase.from('friendships').delete().eq('id', requestRow.id);
-    if (error) {
-      alert(`Failed to decline request: ${error.message}`);
-      return;
+    if (!error) await loadFriendships(sessionUser.id);
+  };
+
+  const handleToggleReaction = async (messageId, emoji) => {
+    if (!sessionUser?.id) return;
+    const existing = reactions.find(
+      (r) => r.message_id === messageId && r.user_id === sessionUser.id && r.emoji === emoji
+    );
+    if (existing) {
+      setReactions((prev) => prev.filter((r) => r.id !== existing.id));
+      await supabase.from('message_reactions').delete().eq('id', existing.id);
+    } else {
+      const row = { id: createId('rxn'), message_id: messageId, user_id: sessionUser.id, emoji };
+      setReactions((prev) => [...prev, row]);
+      await supabase.from('message_reactions').insert([row]);
     }
-    await loadFriendships(sessionUser.id);
   };
 
   const handleSendDirectMessage = async (e) => {
@@ -1144,7 +1314,6 @@ export default function App() {
       let imageUrl = null;
       let audioUrl = null;
       let mediaType = 'text';
-
       if (dmMediaFile) {
         const up = await uploadToCloudinary(dmMediaFile);
         imageUrl = up.url;
@@ -1155,7 +1324,6 @@ export default function App() {
         audioUrl = up.url;
         mediaType = 'audio';
       }
-
       const payload = {
         id: createId('msg'),
         sender_id: sessionUser.id,
@@ -1167,7 +1335,6 @@ export default function App() {
         media_type: mediaType,
         is_read: false,
       };
-
       const { data, error } = await supabase.from('messages').insert([payload]).select().single();
       if (error) {
         alert(`Failed to send message: ${error.message}`);
@@ -1189,12 +1356,19 @@ export default function App() {
   const handleCreateGroup = async (e) => {
     e.preventDefault();
     if (!sessionUser?.id || !newGroupName.trim()) return;
+    let avatarUrl = null;
+    if (newGroupAvatarFile) {
+      const up = await uploadToCloudinary(newGroupAvatarFile, 'image');
+      avatarUrl = up.url;
+    }
     const groupId = createId('grp');
     const { error } = await supabase.from('groups').insert([
       {
         id: groupId,
         name: newGroupName.trim(),
         description: newGroupDesc.trim(),
+        avatar_url: avatarUrl,
+        privacy: newGroupPrivacy,
         creator_id: sessionUser.id,
         max_members: MAX_GROUP_MEMBERS,
       },
@@ -1204,15 +1378,11 @@ export default function App() {
       return;
     }
     await supabase.from('group_members').insert([
-      {
-        id: createId('gm'),
-        group_id: groupId,
-        user_id: sessionUser.id,
-        role: 'admin',
-      },
+      { id: createId('gm'), group_id: groupId, user_id: sessionUser.id, role: 'admin' },
     ]);
     setNewGroupName('');
     setNewGroupDesc('');
+    setNewGroupAvatarFile(null);
     setSelectedGroupId(groupId);
     await loadGroups();
     await loadGroupMembers();
@@ -1220,6 +1390,11 @@ export default function App() {
 
   const handleJoinGroup = async (group) => {
     if (!sessionUser?.id) return;
+    const isBanned = groupBans.some((b) => b.group_id === group.id && b.user_id === sessionUser.id);
+    if (isBanned) {
+      alert('You are banned from this group.');
+      return;
+    }
     const count = groupMembers.filter((m) => m.group_id === group.id).length;
     const capacity = group.max_members || MAX_GROUP_MEMBERS;
     if (count >= capacity) {
@@ -1227,18 +1402,57 @@ export default function App() {
       return;
     }
     const { error } = await supabase.from('group_members').insert([
-      {
-        id: createId('gm'),
-        group_id: group.id,
-        user_id: sessionUser.id,
-        role: isLekkxygold ? 'moderator' : 'member',
-      },
+      { id: createId('gm'), group_id: group.id, user_id: sessionUser.id, role: isLekkxygold ? 'moderator' : 'member' },
     ]);
     if (error) {
       alert(`Failed to join group: ${error.message}`);
       return;
     }
     setSelectedGroupId(group.id);
+    await loadGroupMembers();
+  };
+
+  const handleAddFriendToGroup = async (e) => {
+    e.preventDefault();
+    if (!selectedGroupId || !inviteFriendId) return;
+    const isBanned = groupBans.some((b) => b.group_id === selectedGroupId && b.user_id === inviteFriendId);
+    if (isBanned) {
+      alert('That friend is banned from this group.');
+      return;
+    }
+    const count = groupMembers.filter((m) => m.group_id === selectedGroupId).length;
+    if (count >= MAX_GROUP_MEMBERS) {
+      alert(`Group reached ${MAX_GROUP_MEMBERS} members.`);
+      return;
+    }
+    const { error } = await supabase.from('group_members').insert([
+      { id: createId('gm'), group_id: selectedGroupId, user_id: inviteFriendId, role: 'member' },
+    ]);
+    if (error) {
+      alert(`Could not add friend: ${error.message}`);
+      return;
+    }
+    setInviteFriendId('');
+    await loadGroupMembers();
+  };
+
+  const handleRemoveGroupMember = async (memberRow) => {
+    await supabase.from('group_members').delete().eq('id', memberRow.id);
+    await loadGroupMembers();
+  };
+
+  const handleBanGroupMember = async (memberRow) => {
+    await supabase.from('group_bans').insert([
+      {
+        id: createId('ban'),
+        group_id: memberRow.group_id,
+        user_id: memberRow.user_id,
+        banned_by: sessionUser.id,
+        reason: 'Banned by group admin/moderator',
+      },
+    ]);
+    await supabase.from('group_members').delete().eq('id', memberRow.id);
+    await loadGroupBans();
     await loadGroupMembers();
   };
 
@@ -1251,7 +1465,6 @@ export default function App() {
       let imageUrl = null;
       let audioUrl = null;
       let mediaType = 'text';
-
       if (groupMediaFile) {
         const up = await uploadToCloudinary(groupMediaFile);
         imageUrl = up.url;
@@ -1262,7 +1475,6 @@ export default function App() {
         audioUrl = up.url;
         mediaType = 'audio';
       }
-
       const payload = {
         id: createId('gmsg'),
         sender_id: sessionUser.id,
@@ -1274,7 +1486,6 @@ export default function App() {
         media_type: mediaType,
         is_read: false,
       };
-
       const { data, error } = await supabase.from('messages').insert([payload]).select().single();
       if (error) {
         alert(`Failed to send group message: ${error.message}`);
@@ -1321,7 +1532,7 @@ export default function App() {
       );
       setReportDraft(null);
       setReportReason('');
-      await loadReports(sessionUser.id);
+      await loadReports();
       alert('Report forwarded to @lekkxygold for review.');
     } finally {
       setSubmittingReport(false);
@@ -1331,19 +1542,17 @@ export default function App() {
   const handleModerationAction = async (report, nextStatus, deleteTarget = false) => {
     if (!isLekkxygold) return;
     if (deleteTarget) {
-      if (report.target_type === 'post') {
-        await supabase.from('posts').delete().eq('id', report.target_id);
-      } else if (report.target_type === 'reel') {
-        await supabase.from('reels').delete().eq('id', report.target_id);
-      } else if (report.target_type === 'private_chat' || report.target_type === 'group_chat') {
+      if (report.target_type === 'post') await supabase.from('posts').delete().eq('id', report.target_id);
+      else if (report.target_type === 'reel') await supabase.from('reels').delete().eq('id', report.target_id);
+      else if (report.target_type === 'private_chat' || report.target_type === 'group_chat') {
         await supabase.from('messages').delete().eq('id', report.target_id);
       }
     }
     await supabase.from('reports').update({ status: nextStatus }).eq('id', report.id);
-    await loadReports(sessionUser.id);
+    await loadReports();
     await loadPosts();
     await loadReels();
-    await loadMessages(sessionUser.id);
+    await loadMessages();
   };
 
   const handleMarkNotificationRead = async (notif) => {
@@ -1354,11 +1563,7 @@ export default function App() {
   const handleMarkAllNotificationsRead = async () => {
     if (!sessionUser?.id) return;
     setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
-    await supabase
-      .from('notifications')
-      .update({ is_read: true })
-      .eq('user_id', sessionUser.id)
-      .eq('is_read', false);
+    await supabase.from('notifications').update({ is_read: true }).eq('user_id', sessionUser.id).eq('is_read', false);
   };
 
   const handleSaveProfile = async (updates) => {
@@ -1401,14 +1606,23 @@ export default function App() {
             {authMode === 'login' ? 'Sign in to your account' : 'Create your LCF Hub account'}
           </div>
           {authMode === 'signup' && (
-            <input
-              type="text"
-              required
-              value={signupName}
-              onChange={(e) => setSignupName(e.target.value)}
-              placeholder="Display name or username"
-              className="w-full rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-sm text-white"
-            />
+            <>
+              <input
+                type="text"
+                required
+                value={signupName}
+                onChange={(e) => setSignupName(e.target.value)}
+                placeholder="Display name or username"
+                className="w-full rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-sm text-white"
+              />
+              <input
+                type="text"
+                value={referralInput}
+                onChange={(e) => setReferralInput(e.target.value)}
+                placeholder="Referral code (optional, +80 pts to referrer)"
+                className="w-full rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-sm text-white"
+              />
+            </>
           )}
           <input
             type="email"
@@ -1446,6 +1660,11 @@ export default function App() {
   }
 
   const allProfiles = Object.values(profilesById).filter((p) => p.id !== sessionUser.id);
+  const acceptedFriendIds = friendships
+    .filter((f) => f.status === 'accepted')
+    .map((f) => (f.user_id === sessionUser.id ? f.friend_id : f.user_id));
+  const acceptedFriends = allProfiles.filter((p) => acceptedFriendIds.includes(p.id));
+
   const selectedPartner = selectedFriendId ? profilesById[selectedFriendId] : null;
   const threadMessages = messages.filter(
     (m) =>
@@ -1454,8 +1673,7 @@ export default function App() {
         (m.sender_id === selectedFriendId && m.recipient_id === sessionUser.id))
   );
   const lastThreadMessage = threadMessages[threadMessages.length - 1] || null;
-  const dmTypingName =
-    typingUsersByThread[`dm:${[sessionUser.id, selectedFriendId].sort().join(':')}`] || '';
+  const dmTypingName = typingUsersByThread[`dm:${[sessionUser.id, selectedFriendId].sort().join(':')}`] || '';
 
   const selectedGroup = groups.find((g) => g.id === selectedGroupId) || null;
   const selectedGroupMembers = groupMembers.filter((gm) => gm.group_id === selectedGroupId);
@@ -1466,6 +1684,35 @@ export default function App() {
     ['admin', 'moderator'].includes(myGroupMembership?.role);
   const groupMessages = messages.filter((m) => m.group_id === selectedGroupId);
   const grpTypingName = typingUsersByThread[`grp:${selectedGroupId}`] || '';
+
+  const renderReactionsBar = (messageId, mine) => {
+    const msgRxns = reactions.filter((r) => r.message_id === messageId);
+    return (
+      <div className="flex flex-wrap items-center gap-1 pt-1">
+        {REACTION_EMOJIS.map((emoji) => {
+          const count = msgRxns.filter((r) => r.emoji === emoji).length;
+          const active = msgRxns.some((r) => r.emoji === emoji && r.user_id === sessionUser.id);
+          return (
+            <button
+              key={emoji}
+              type="button"
+              onClick={() => handleToggleReaction(messageId, emoji)}
+              className={`px-1.5 py-0.5 rounded-full text-[10px] border ${
+                active
+                  ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
+                  : mine
+                  ? 'border-slate-900/30 bg-slate-950/15 text-slate-950'
+                  : 'border-slate-700 bg-slate-950/60 text-slate-200'
+              }`}
+            >
+              {emoji}
+              {count > 0 ? ` ${count}` : ''}
+            </button>
+          );
+        })}
+      </div>
+    );
+  };
 
   const renderMessageMedia = (m) => (
     <>
@@ -1479,15 +1726,9 @@ export default function App() {
             className="rounded-xl max-h-56 w-full object-cover bg-black"
           />
         ) : (
-          <img
-            src={m.image}
-            alt="Attachment"
-            className="rounded-xl max-h-56 w-full object-cover"
-          />
+          <img src={m.image} alt="Attachment" className="rounded-xl max-h-56 w-full object-cover" />
         ))}
-      {m.audio_url && (
-        <audio controls src={m.audio_url} className="w-full max-w-[240px] h-9" />
-      )}
+      {m.audio_url && <audio controls src={m.audio_url} className="w-full max-w-[240px] h-9" />}
       {m.text && <div className="break-words">{m.text}</div>}
     </>
   );
@@ -1496,7 +1737,12 @@ export default function App() {
     <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-[#0b0f17] text-slate-100 flex flex-col md:flex-row">
       <aside className="w-full md:w-64 shrink-0 border-b md:border-b-0 md:border-r border-slate-800 bg-slate-900/60 p-4 flex md:flex-col justify-between gap-3 overflow-x-hidden">
         <div className="space-y-4 min-w-0">
-          <div className="text-xl font-extrabold tracking-wide text-amber-400">LCF HUB</div>
+          <div className="flex items-center justify-between">
+            <div className="text-xl font-extrabold tracking-wide text-amber-400">LCF HUB</div>
+            <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-amber-400/15 text-amber-300">
+              {myPoints} pts
+            </span>
+          </div>
           <nav className="flex md:flex-col gap-1.5 overflow-x-auto max-w-full pb-1">
             {[
               ['home', 'Home', 0],
@@ -1609,7 +1855,8 @@ export default function App() {
                 const owner = profilesById[post.user_id];
                 const authorName = getDisplayName(post, owner);
                 const avatarUrl = post.author_avatar || owner?.avatar_url || '';
-                const isLiked = Boolean(likedPostIds[post.id]);
+                const likesForPost = postLikes.filter((l) => l.post_id === post.id);
+                const isLikedByMe = likesForPost.some((l) => l.user_id === sessionUser.id);
                 const mediaUrl = post.image_url || post.video_url || post.media_url || '';
 
                 return (
@@ -1673,11 +1920,11 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => handleTogglePostLike(post)}
-                        className={`text-xs ${
-                          isLiked ? 'text-rose-400 font-semibold' : 'text-slate-300 hover:text-amber-400'
+                        className={`text-xs font-semibold ${
+                          isLikedByMe ? 'text-emerald-400' : 'text-slate-300 hover:text-emerald-400'
                         }`}
                       >
-                        {isLiked ? '♥ Liked' : '♡ Like'}
+                        {isLikedByMe ? '♥ Liked' : '♡ Like'} ({likesForPost.length})
                       </button>
                       <button
                         type="button"
@@ -1724,9 +1971,28 @@ export default function App() {
                   type="text"
                   value={newGroupDesc}
                   onChange={(e) => setNewGroupDesc(e.target.value)}
-                  placeholder="Description (optional)"
+                  placeholder="Description"
                   className="w-full rounded-xl bg-slate-950 border border-slate-800 px-3 py-1.5 text-xs text-white"
                 />
+                <div className="flex items-center gap-2">
+                  <select
+                    value={newGroupPrivacy}
+                    onChange={(e) => setNewGroupPrivacy(e.target.value)}
+                    className="rounded-xl bg-slate-950 border border-slate-800 px-2.5 py-1.5 text-xs text-white"
+                  >
+                    <option value="public">Public</option>
+                    <option value="private">Private</option>
+                  </select>
+                  <label className="flex-1 rounded-xl border border-slate-700 px-2.5 py-1.5 text-xs text-slate-200 cursor-pointer truncate">
+                    {newGroupAvatarFile ? newGroupAvatarFile.name : 'Group Photo'}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => setNewGroupAvatarFile(e.target.files?.[0] || null)}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
                 <button
                   type="submit"
                   className="w-full rounded-xl bg-amber-400 text-slate-950 font-semibold py-1.5 text-xs hover:bg-amber-300"
@@ -1738,29 +2004,23 @@ export default function App() {
               <div className="space-y-1.5">
                 {groups.map((grp) => {
                   const membersCount = groupMembers.filter((m) => m.group_id === grp.id).length;
-                  const isMember = groupMembers.some(
-                    (m) => m.group_id === grp.id && m.user_id === sessionUser.id
-                  );
+                  const isMember = groupMembers.some((m) => m.group_id === grp.id && m.user_id === sessionUser.id);
+                  const isBanned = groupBans.some((b) => b.group_id === grp.id && b.user_id === sessionUser.id);
                   return (
                     <div
                       key={grp.id}
                       className={`rounded-xl border p-2.5 space-y-1.5 ${
-                        selectedGroupId === grp.id
-                          ? 'border-amber-400 bg-slate-800/90'
-                          : 'border-slate-800 bg-slate-950/60'
+                        selectedGroupId === grp.id ? 'border-amber-400 bg-slate-800/90' : 'border-slate-800 bg-slate-950/60'
                       }`}
                     >
-                      <button
-                        type="button"
-                        onClick={() => setSelectedGroupId(grp.id)}
-                        className="w-full text-left"
-                      >
-                        <div className="text-sm font-semibold text-white truncate">{grp.name}</div>
-                        <div className="text-[11px] text-slate-400">
-                          {membersCount}/{grp.max_members || MAX_GROUP_MEMBERS} members
-                        </div>
+                      <button type="button" onClick={() => setSelectedGroupId(grp.id)} className="w-full text-left">
+                        <PublicAuthorBadge
+                          authorName={grp.name}
+                          avatarUrl={grp.avatar_url}
+                          subtitle={`${grp.privacy || 'public'} • ${membersCount}/${grp.max_members || MAX_GROUP_MEMBERS}`}
+                        />
                       </button>
-                      {!isMember && (
+                      {!isMember && !isBanned && (
                         <button
                           type="button"
                           onClick={() => handleJoinGroup(grp)}
@@ -1769,6 +2029,7 @@ export default function App() {
                           Join Group
                         </button>
                       )}
+                      {isBanned && <div className="text-[11px] text-rose-400">Banned from group</div>}
                     </div>
                   );
                 })}
@@ -1782,35 +2043,83 @@ export default function App() {
                 <>
                   <div className="space-y-2 pb-3 mb-3 border-b border-slate-800">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <div className="text-base font-bold text-white">{selectedGroup.name}</div>
-                        <div className="text-xs text-slate-400">
-                          {selectedGroupMembers.length}/{selectedGroup.max_members || MAX_GROUP_MEMBERS} members • Admin/Mod: Creator &amp; @lekkxygold
-                        </div>
-                      </div>
+                      <PublicAuthorBadge
+                        authorName={selectedGroup.name}
+                        avatarUrl={selectedGroup.avatar_url}
+                        subtitle={`${selectedGroup.privacy || 'public'} • ${selectedGroupMembers.length}/${
+                          selectedGroup.max_members || MAX_GROUP_MEMBERS
+                        } members`}
+                      />
                       {isGroupAdminOrMod && (
                         <button
                           type="button"
                           onClick={() => setShowGroupActivity((prev) => !prev)}
                           className="rounded-lg border border-amber-400/50 text-amber-300 px-3 py-1 text-xs"
                         >
-                          {showGroupActivity ? 'Hide Activity' : 'Check Activity'}
+                          {showGroupActivity ? 'Hide Activity' : 'Manage / Activity'}
                         </button>
                       )}
                     </div>
 
+                    {myGroupMembership && acceptedFriends.length > 0 && (
+                      <form onSubmit={handleAddFriendToGroup} className="flex gap-2">
+                        <select
+                          value={inviteFriendId}
+                          onChange={(e) => setInviteFriendId(e.target.value)}
+                          className="flex-1 rounded-xl bg-slate-950 border border-slate-800 px-3 py-1.5 text-xs text-white"
+                        >
+                          <option value="">Add a friend to group...</option>
+                          {acceptedFriends
+                            .filter((f) => !selectedGroupMembers.some((gm) => gm.user_id === f.id))
+                            .map((f) => (
+                              <option key={f.id} value={f.id}>
+                                {getDisplayName(f)}
+                              </option>
+                            ))}
+                        </select>
+                        <button
+                          type="submit"
+                          className="rounded-xl bg-emerald-400 text-slate-950 font-semibold px-3 py-1.5 text-xs"
+                        >
+                          Add Friend
+                        </button>
+                      </form>
+                    )}
+
                     {showGroupActivity && isGroupAdminOrMod && (
-                      <div className="rounded-xl bg-slate-950 border border-slate-800 p-3 text-xs space-y-1">
-                        <div className="font-semibold text-amber-400">Group Activity Monitor</div>
-                        <div className="text-slate-300">Messages: {groupMessages.length}</div>
-                        <div className="text-slate-300">
-                          Members: {selectedGroupMembers.length} / {selectedGroup.max_members || MAX_GROUP_MEMBERS}
+                      <div className="rounded-xl bg-slate-950 border border-slate-800 p-3 text-xs space-y-2">
+                        <div className="font-semibold text-amber-400">
+                          Admin/Mod Controls ({groupMessages.length} msgs)
                         </div>
-                        <div className="text-slate-400">
-                          Roster:{' '}
-                          {selectedGroupMembers
-                            .map((m) => `${getDisplayName(profilesById[m.user_id])} (${m.role})`)
-                            .join(', ') || 'None'}
+                        <div className="space-y-1.5 max-h-36 overflow-y-auto">
+                          {selectedGroupMembers.map((gm) => {
+                            const memberProfile = profilesById[gm.user_id];
+                            return (
+                              <div key={gm.id} className="flex items-center justify-between gap-2">
+                                <span className="text-slate-200 truncate">
+                                  {getDisplayName(memberProfile)} ({gm.role})
+                                </span>
+                                {gm.user_id !== selectedGroup.creator_id && gm.user_id !== sessionUser.id && (
+                                  <div className="flex gap-1.5 shrink-0">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRemoveGroupMember(gm)}
+                                      className="rounded bg-slate-800 px-2 py-0.5 text-slate-200"
+                                    >
+                                      Remove
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleBanGroupMember(gm)}
+                                      className="rounded bg-rose-500 px-2 py-0.5 text-white"
+                                    >
+                                      Ban
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
                         </div>
                       </div>
                     )}
@@ -1834,13 +2143,11 @@ export default function App() {
                             </div>
                           )}
                           {renderMessageMedia(m)}
+                          {renderReactionsBar(m.id, mine)}
                           <div className="flex items-center justify-end gap-2 text-[10px] opacity-80">
                             {m.created_at && (
                               <span>
-                                {new Date(m.created_at).toLocaleTimeString([], {
-                                  hour: '2-digit',
-                                  minute: '2-digit',
-                                })}
+                                {new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                               </span>
                             )}
                             <button
@@ -1862,9 +2169,7 @@ export default function App() {
                         </div>
                       );
                     })}
-                    {grpTypingName && (
-                      <div className="text-xs text-amber-300 italic">{grpTypingName} is typing...</div>
-                    )}
+                    {grpTypingName && <div className="text-xs text-amber-300 italic">{grpTypingName} is typing...</div>}
                   </div>
 
                   {myGroupMembership || isLekkxygold ? (
@@ -1880,9 +2185,7 @@ export default function App() {
                       placeholder={`Message ${selectedGroup.name}...`}
                     />
                   ) : (
-                    <div className="pt-3 text-xs text-slate-400">
-                      Join this group to send photos, videos, or voice notes.
-                    </div>
+                    <div className="pt-3 text-xs text-slate-400">Join this group to send messages.</div>
                   )}
                 </>
               )}
@@ -1895,11 +2198,7 @@ export default function App() {
             <div className="flex items-center justify-between">
               <div className="text-sm font-semibold text-white">Notifications</div>
               {unreadNotificationsCount > 0 && (
-                <button
-                  type="button"
-                  onClick={handleMarkAllNotificationsRead}
-                  className="text-xs text-amber-400 hover:underline"
-                >
+                <button type="button" onClick={handleMarkAllNotificationsRead} className="text-xs text-amber-400 hover:underline">
                   Mark all read
                 </button>
               )}
@@ -1914,16 +2213,12 @@ export default function App() {
                     type="button"
                     onClick={() => handleMarkNotificationRead(notif)}
                     className={`w-full text-left rounded-xl border p-3 transition ${
-                      notif.is_read
-                        ? 'border-slate-800 bg-slate-950/60 text-slate-400'
-                        : 'border-amber-400/40 bg-slate-950 text-white'
+                      notif.is_read ? 'border-slate-800 bg-slate-950/60 text-slate-400' : 'border-amber-400/40 bg-slate-950 text-white'
                     }`}
                   >
                     <div className="text-sm">{notif.message || 'Activity update'}</div>
                     {notif.created_at && (
-                      <div className="text-[11px] text-slate-500 mt-1">
-                        {new Date(notif.created_at).toLocaleString()}
-                      </div>
+                      <div className="text-[11px] text-slate-500 mt-1">{new Date(notif.created_at).toLocaleString()}</div>
                     )}
                   </button>
                 ))}
@@ -1973,11 +2268,7 @@ export default function App() {
               })}
             </div>
 
-            <div
-              className={`md:col-span-2 flex flex-col justify-between min-w-0 ${
-                selectedFriendId ? 'flex' : 'hidden md:flex'
-              }`}
-            >
+            <div className={`md:col-span-2 flex flex-col justify-between min-w-0 ${selectedFriendId ? 'flex' : 'hidden md:flex'}`}>
               {selectedPartner && (
                 <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-800">
                   <div className="flex items-center gap-2 min-w-0">
@@ -1992,15 +2283,8 @@ export default function App() {
                       authorName={getDisplayName(selectedPartner)}
                       avatarUrl={selectedPartner.avatar_url}
                       verified={isVerifiedMember(selectedPartner)}
-                      subtitle={`${formatLastSeen(
-                        selectedPartner.last_seen || selectedPartner.updated_at
-                      )}${
-                        lastThreadMessage
-                          ? ` • Last: ${
-                              lastThreadMessage.text ||
-                              (lastThreadMessage.audio_url ? 'Voice' : 'Media')
-                            }`
-                          : ''
+                      subtitle={`${formatLastSeen(selectedPartner.last_seen || selectedPartner.updated_at)}${
+                        lastThreadMessage ? ` • Last: ${lastThreadMessage.text || (lastThreadMessage.audio_url ? 'Voice' : 'Media')}` : ''
                       }`}
                     />
                   </div>
@@ -2028,18 +2312,10 @@ export default function App() {
                         }`}
                       >
                         {renderMessageMedia(m)}
-                        <div
-                          className={`text-[10px] flex items-center justify-end gap-2 ${
-                            mine ? 'text-slate-900/80' : 'text-slate-400'
-                          }`}
-                        >
+                        {renderReactionsBar(m.id, mine)}
+                        <div className={`text-[10px] flex items-center justify-end gap-2 ${mine ? 'text-slate-900/80' : 'text-slate-400'}`}>
                           {m.created_at && (
-                            <span>
-                              {new Date(m.created_at).toLocaleTimeString([], {
-                                hour: '2-digit',
-                                minute: '2-digit',
-                              })}
-                            </span>
+                            <span>{new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
                           )}
                           {mine && <span>{statusLabel}</span>}
                           {!mine && (
@@ -2063,9 +2339,7 @@ export default function App() {
                     );
                   })
                 )}
-                {dmTypingName && (
-                  <div className="text-xs text-amber-300 italic">{dmTypingName} is typing...</div>
-                )}
+                {dmTypingName && <div className="text-xs text-amber-300 italic">{dmTypingName} is typing...</div>}
               </div>
 
               {selectedFriendId && (
@@ -2093,10 +2367,8 @@ export default function App() {
                   (f.friend_id === sessionUser.id && f.user_id === person.id)
               );
               const isAccepted = relation?.status === 'accepted';
-              const incomingPending =
-                relation?.status === 'pending' && relation?.friend_id === sessionUser.id;
-              const outgoingPending =
-                relation?.status === 'pending' && relation?.user_id === sessionUser.id;
+              const incomingPending = relation?.status === 'pending' && relation?.friend_id === sessionUser.id;
+              const outgoingPending = relation?.status === 'pending' && relation?.user_id === sessionUser.id;
 
               return (
                 <div
@@ -2122,31 +2394,29 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => handleAcceptFriendRequest(relation)}
-                          className="rounded-xl bg-emerald-400 text-slate-950 font-semibold px-3 py-1.5 text-xs hover:bg-emerald-300"
+                          className="rounded-xl bg-emerald-400 text-slate-950 font-semibold px-3 py-1.5 text-xs"
                         >
                           Accept
                         </button>
                         <button
                           type="button"
                           onClick={() => handleDeclineFriendRequest(relation)}
-                          className="rounded-xl bg-rose-500 text-white font-semibold px-3 py-1.5 text-xs hover:bg-rose-400"
+                          className="rounded-xl bg-rose-500 text-white font-semibold px-3 py-1.5 text-xs"
                         >
                           Decline
                         </button>
                       </>
                     ) : isAccepted ? (
-                      <span className="rounded-xl bg-slate-800 text-amber-400 font-semibold px-3 py-1.5 text-xs">
+                      <span className="rounded-xl bg-slate-800 text-emerald-400 font-semibold px-3 py-1.5 text-xs">
                         Friends
                       </span>
                     ) : outgoingPending ? (
-                      <span className="rounded-xl bg-slate-800 text-slate-400 px-3 py-1.5 text-xs">
-                        Pending
-                      </span>
+                      <span className="rounded-xl bg-slate-800 text-slate-400 px-3 py-1.5 text-xs">Pending</span>
                     ) : (
                       <button
                         type="button"
                         onClick={() => handleSendFriendRequest(person.id)}
-                        className="rounded-xl bg-amber-400 text-slate-950 font-semibold px-3 py-1.5 text-xs hover:bg-amber-300"
+                        className="rounded-xl bg-amber-400 text-slate-950 font-semibold px-3 py-1.5 text-xs"
                       >
                         Add Friend
                       </button>
@@ -2165,7 +2435,7 @@ export default function App() {
                 authorName={myDisplayName}
                 avatarUrl={myProfile?.avatar_url}
                 verified={isLekkxygold || Boolean(myProfile?.is_verified)}
-                subtitle={myProfile?.username ? `@${myProfile.username}` : 'Member'}
+                subtitle={`${myProfile?.username ? `@${myProfile.username}` : 'Member'} • ${myPoints} pts`}
               />
               {myProfile?.bio && <p className="text-sm text-slate-300 pt-2">{myProfile.bio}</p>}
             </div>
@@ -2174,26 +2444,13 @@ export default function App() {
               {posts
                 .filter((p) => p.user_id === sessionUser.id)
                 .map((p) => (
-                  <div
-                    key={p.id}
-                    className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 space-y-2"
-                  >
+                  <div key={p.id} className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 space-y-2">
                     {p.content && <p className="text-sm text-slate-100">{p.content}</p>}
                     {p.image_url &&
                       (isVideoUrl(p.image_url, p) ? (
-                        <video
-                          src={p.image_url}
-                          controls
-                          playsInline
-                          preload="metadata"
-                          className="w-full rounded-xl max-h-96 object-cover bg-black"
-                        />
+                        <video src={p.image_url} controls playsInline preload="metadata" className="w-full rounded-xl max-h-96 object-cover bg-black" />
                       ) : (
-                        <img
-                          src={p.image_url}
-                          alt={myDisplayName}
-                          className="w-full rounded-xl max-h-96 object-cover"
-                        />
+                        <img src={p.image_url} alt={myDisplayName} className="w-full rounded-xl max-h-96 object-cover" />
                       ))}
                   </div>
                 ))}
@@ -2203,19 +2460,14 @@ export default function App() {
 
         {activeTab === 'moderation' && isLekkxygold && (
           <div className="space-y-3">
-            <div className="text-sm font-semibold text-amber-400">
-              Forwarded Reports Queue (@lekkxygold)
-            </div>
+            <div className="text-sm font-semibold text-amber-400">Forwarded Reports Queue (@lekkxygold)</div>
             {reports.length === 0 ? (
               <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-6 text-sm text-slate-400">
                 No reports forwarded yet.
               </div>
             ) : (
               reports.map((rep) => (
-                <div
-                  key={rep.id}
-                  className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 space-y-2"
-                >
+                <div key={rep.id} className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 space-y-2">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-semibold text-white uppercase">{rep.target_type}</span>
                     <span className="px-2 py-0.5 rounded bg-slate-800 text-amber-300">{rep.status}</span>
@@ -2258,6 +2510,11 @@ export default function App() {
             sessionUser={sessionUser}
             profile={myProfile}
             isLekkxygold={isLekkxygold}
+            points={myPoints}
+            redemptions={redemptions}
+            onClaimDaily={handleClaimDailyPoints}
+            onBuyVerified={handleBuyVerifiedBadge}
+            onRequestRedeem={handleRequestRedeem}
             onSaveProfile={handleSaveProfile}
             onSignOut={handleSignOut}
           />
@@ -2269,20 +2526,14 @@ export default function App() {
           <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-4 space-y-3">
             <div className="flex items-center justify-between">
               <div className="text-sm font-semibold text-white">Comments</div>
-              <button
-                type="button"
-                onClick={() => setCommentTarget(null)}
-                className="text-slate-400 hover:text-white text-sm"
-              >
+              <button type="button" onClick={() => setCommentTarget(null)} className="text-slate-400 hover:text-white text-sm">
                 ✕
               </button>
             </div>
             <div className="space-y-2 max-h-64 overflow-y-auto">
               {comments.map((c) => (
                 <div key={c.id} className="rounded-xl bg-slate-950 p-2.5 text-xs">
-                  <div className="font-semibold text-amber-400">
-                    {getDisplayName(c, profilesById[c.user_id])}
-                  </div>
+                  <div className="font-semibold text-amber-400">{getDisplayName(c, profilesById[c.user_id])}</div>
                   <div className="text-slate-200 mt-0.5">{c.content}</div>
                 </div>
               ))}
@@ -2295,10 +2546,7 @@ export default function App() {
                 placeholder="Write a comment..."
                 className="flex-1 rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-sm text-white"
               />
-              <button
-                type="submit"
-                className="rounded-xl bg-amber-400 text-slate-950 font-semibold px-3.5 py-2 text-sm"
-              >
+              <button type="submit" className="rounded-xl bg-amber-400 text-slate-950 font-semibold px-3.5 py-2 text-sm">
                 Send
               </button>
             </form>
@@ -2313,9 +2561,7 @@ export default function App() {
             className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-4 space-y-3"
           >
             <div className="flex items-center justify-between">
-              <div className="text-sm font-semibold text-rose-400">
-                Report to @lekkxygold
-              </div>
+              <div className="text-sm font-semibold text-rose-400">Report to @lekkxygold</div>
               <button
                 type="button"
                 onClick={() => {
