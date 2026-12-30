@@ -13,6 +13,25 @@ const REDEEM_NAIRA_VALUE = 1000;
 const VERIFIED_BADGE_COST = 500;
 const REACTION_EMOJIS = ['👍', '❤️', '😂', '🔥', '👏'];
 
+const VAPID_PUBLIC_KEY = import.meta.env.VITE_VAPID_PUBLIC_KEY || '';
+const BANK_RESOLVE_ENDPOINT = import.meta.env.VITE_BANK_RESOLVE_ENDPOINT || '';
+
+const STARTER_GROUP_NAMES = [
+  'Campus Life',
+  'Comedy Skits',
+  'Football Banter',
+  'Creator Collabs',
+];
+
+const NIGERIAN_BANKS = [
+  { code: '999992', name: 'OPay' },
+  { code: '058', name: 'GTBank' },
+  { code: '011', name: 'First Bank' },
+  { code: '057', name: 'Zenith Bank' },
+  { code: '033', name: 'UBA' },
+  { code: '044', name: 'Access Bank' },
+];
+
 const normalizeHandle = (value) =>
   String(value || '')
     .trim()
@@ -86,6 +105,12 @@ const getReelMediaUrl = (reel) =>
   reel?.video ||
   '';
 
+const toCloudinary720p = (url) => {
+  if (!url || !url.includes('/video/upload/')) return url;
+  if (url.includes('/video/upload/c_limit,w_720')) return url;
+  return url.replace('/video/upload/', '/video/upload/c_limit,w_720,q_auto:eco,f_auto/');
+};
+
 const isVideoUrl = (url, record) => {
   if (!url) return false;
   if (record?.media_type === 'video' || record?.type === 'video' || record?.video_url) {
@@ -93,6 +118,13 @@ const isVideoUrl = (url, record) => {
   }
   const clean = String(url).toLowerCase();
   return clean.includes('/video/upload/') || /\.(mp4|webm|mov|m4v|ogg)(\?|$)/.test(clean);
+};
+
+const urlBase64ToUint8Array = (base64String) => {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const rawData = window.atob(base64);
+  return Uint8Array.from([...rawData].map((char) => char.charCodeAt(0)));
 };
 
 const uploadToCloudinary = async (fileOrBlob, forcedType = null) => {
@@ -158,6 +190,39 @@ const PublicAuthorBadge = ({
   </div>
 );
 
+const CashoutProgressCard = ({ points, postCount, isVerified }) => {
+  const pct = Math.min(100, Math.round((points / REDEEM_POINTS_COST) * 100));
+  const remaining = Math.max(0, REDEEM_POINTS_COST - points);
+  const estReferralsLeft = Math.ceil(remaining / REFERRAL_POINTS);
+  const unlocked = Boolean(isVerified || postCount >= 1);
+
+  return (
+    <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-4 space-y-2.5">
+      <div className="flex items-center justify-between text-xs">
+        <span className="font-semibold text-white">Cashout Progress (₦{REDEEM_NAIRA_VALUE.toLocaleString()})</span>
+        <span className="text-amber-300 font-bold">{pct}%</span>
+      </div>
+      <div className="w-full h-2.5 rounded-full bg-slate-950 overflow-hidden border border-slate-800">
+        <div
+          className="h-full bg-gradient-to-r from-emerald-400 to-amber-400 transition-all"
+          style={{ width: `${pct}%` }}
+        />
+      </div>
+      <div className="text-xs text-slate-300">
+        {points.toLocaleString()} / {REDEEM_POINTS_COST.toLocaleString()} pts —{' '}
+        {remaining === 0
+          ? 'Ready to redeem!'
+          : `~${estReferralsLeft} referrals away from ₦${REDEEM_NAIRA_VALUE.toLocaleString()}`}
+      </div>
+      {!unlocked && (
+        <div className="text-[11px] text-amber-300/90">
+          Share at least 1 real post or verify your account to unlock referral bonuses and cashout.
+        </div>
+      )}
+    </div>
+  );
+};
+
 const ReelSlide = ({
   reel,
   ownerProfile,
@@ -173,7 +238,8 @@ const ReelSlide = ({
 
   const authorName = getDisplayName(reel, ownerProfile);
   const avatarUrl = reel.author_avatar || reel.avatar_url || ownerProfile?.avatar_url || '';
-  const mediaUrl = getReelMediaUrl(reel);
+  const rawUrl = getReelMediaUrl(reel);
+  const mediaUrl = toCloudinary720p(rawUrl);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -183,7 +249,7 @@ const ReelSlide = ({
     const observer = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
-          const visible = entry.isIntersecting && entry.intersectionRatio >= 0.6;
+          const visible = entry.isIntersecting && entry.intersectionRatio >= 0.65;
           setIsActive(visible);
           if (visible) {
             video.play().catch(() => {});
@@ -193,7 +259,7 @@ const ReelSlide = ({
           }
         });
       },
-      { threshold: [0.6] }
+      { threshold: [0.65] }
     );
 
     observer.observe(container);
@@ -249,12 +315,12 @@ const ReelSlide = ({
           authorName={authorName}
           avatarUrl={avatarUrl}
           verified={isVerifiedMember(reel, ownerProfile)}
-          subtitle={isActive ? 'Playing' : 'Paused'}
+          subtitle={isActive ? 'Playing (720p)' : 'Paused'}
         />
         {reel.caption && <p className="text-sm text-slate-100 line-clamp-3">{reel.caption}</p>}
       </div>
 
-      <div className="absolute right-3 bottom-6 z-10 flex flex-col items-center gap-3">
+      <div className="absolute right-3 bottom-20 z-10 flex flex-col items-center gap-3">
         <button
           type="button"
           onClick={() => onLike(reel)}
@@ -301,49 +367,28 @@ const ReelsFeed = ({
 }) => {
   const fileInputRef = useRef(null);
   const [caption, setCaption] = useState('');
+  const [selectedFile, setSelectedFile] = useState(null);
+  const [showCreateModal, setShowCreateModal] = useState(false);
   const [isMuted, setIsMuted] = useState(true);
 
-  const handleFileChange = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    await onUploadReel(file, caption.trim());
+  const handleSubmitReel = async (e) => {
+    e.preventDefault();
+    if (!selectedFile) return;
+    await onUploadReel(selectedFile, caption.trim());
     setCaption('');
-    e.target.value = '';
+    setSelectedFile(null);
+    setShowCreateModal(false);
+    if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
   return (
-    <div className="space-y-4 w-full max-w-full overflow-x-hidden">
-      <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-3 flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center">
-        <input
-          type="text"
-          value={caption}
-          onChange={(e) => setCaption(e.target.value)}
-          placeholder="Add a reel caption..."
-          className="flex-1 min-w-0 rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
-        />
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="video/*"
-          onChange={handleFileChange}
-          className="hidden"
-        />
-        <button
-          type="button"
-          disabled={uploadingReel}
-          onClick={() => fileInputRef.current?.click()}
-          className="rounded-xl bg-amber-400 text-slate-950 font-semibold px-4 py-2 text-sm hover:bg-amber-300 disabled:opacity-50 shrink-0"
-        >
-          {uploadingReel ? 'Uploading Reel...' : 'Upload Reel'}
-        </button>
-      </div>
-
+    <div className="relative w-full max-w-full overflow-x-hidden">
       {!reels?.length ? (
-        <div className="h-[65vh] rounded-2xl border border-slate-800 bg-slate-950 flex items-center justify-center text-slate-400 text-sm">
-          No reels yet. Upload the first video above.
+        <div className="h-[72vh] rounded-2xl border border-slate-800 bg-slate-950 flex items-center justify-center text-slate-400 text-sm">
+          No reels yet. Tap + to upload the first video.
         </div>
       ) : (
-        <div className="w-full h-[calc(100vh-13rem)] min-h-[520px] max-w-md mx-auto overflow-y-scroll overflow-x-hidden snap-y snap-mandatory rounded-2xl bg-black border border-slate-800">
+        <div className="w-full h-[calc(100vh-9.5rem)] min-h-[540px] max-w-md mx-auto overflow-y-scroll overflow-x-hidden snap-y snap-mandatory rounded-2xl bg-black border border-slate-800">
           {reels.map((reel) => (
             <ReelSlide
               key={reel.id}
@@ -356,6 +401,65 @@ const ReelsFeed = ({
               onReport={onReport}
             />
           ))}
+        </div>
+      )}
+
+      <button
+        type="button"
+        onClick={() => setShowCreateModal(true)}
+        aria-label="Create Reel"
+        className="fixed right-5 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] md:bottom-6 z-30 w-13 h-13 rounded-full bg-amber-400 text-slate-950 font-black text-2xl shadow-xl flex items-center justify-center hover:bg-amber-300"
+      >
+        +
+      </button>
+
+      {showCreateModal && (
+        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSubmitReel}
+            className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-4 space-y-3"
+          >
+            <div className="flex items-center justify-between">
+              <div className="text-sm font-bold text-amber-400">Upload Reel (Auto 720p)</div>
+              <button
+                type="button"
+                onClick={() => setShowCreateModal(false)}
+                className="text-slate-400 hover:text-white text-sm"
+              >
+                ✕
+              </button>
+            </div>
+            <input
+              type="text"
+              value={caption}
+              onChange={(e) => setCaption(e.target.value)}
+              placeholder="Add a reel caption..."
+              className="w-full rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-sm text-white"
+            />
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="video/*"
+              onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
+              className="w-full text-xs text-slate-300"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowCreateModal(false)}
+                className="rounded-xl border border-slate-700 px-3 py-1.5 text-xs text-slate-300"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={!selectedFile || uploadingReel}
+                className="rounded-xl bg-amber-400 text-slate-950 font-semibold px-4 py-1.5 text-xs disabled:opacity-50"
+              >
+                {uploadingReel ? 'Uploading...' : 'Publish Reel'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>
@@ -474,9 +578,13 @@ const PrivateAccountSettings = ({
   profile,
   isLekkxygold,
   points,
+  postCount,
   redemptions,
+  pushEnabled,
+  onEnablePush,
   onClaimDaily,
   onBuyVerified,
+  onVerifyPayoutAccount,
   onRequestRedeem,
   onSaveProfile,
   onSignOut,
@@ -485,13 +593,19 @@ const PrivateAccountSettings = ({
   const [fullName, setFullName] = useState(profile?.full_name || profile?.username || '');
   const [username, setUsername] = useState(profile?.username || '');
   const [bio, setBio] = useState(profile?.bio || '');
-  const [payoutDetails, setPayoutDetails] = useState('');
+  const [bankCode, setBankCode] = useState(profile?.payout_bank_code || '999992');
+  const [accountNumber, setAccountNumber] = useState(profile?.payout_account_number || '');
+  const [accountName, setAccountName] = useState(profile?.payout_account_name || '');
+  const [resolvingBank, setResolvingBank] = useState(false);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     setFullName(profile?.full_name || profile?.username || '');
     setUsername(profile?.username || '');
     setBio(profile?.bio || '');
+    setBankCode(profile?.payout_bank_code || '999992');
+    setAccountNumber(profile?.payout_account_number || '');
+    setAccountName(profile?.payout_account_name || '');
   }, [profile]);
 
   if (!sessionUser?.id) return null;
@@ -502,6 +616,23 @@ const PrivateAccountSettings = ({
   });
   const hasBadge = Boolean(profile?.is_verified || isLekkxygold);
   const myRefCode = profile?.referral_code || sessionUser.id.slice(0, 8);
+  const canRedeem = points >= REDEEM_POINTS_COST && (hasBadge || postCount >= 1);
+
+  const handleResolveAccount = async () => {
+    if (accountNumber.trim().length < 10) {
+      alert('Enter a valid 10-digit Nigerian account or OPay number.');
+      return;
+    }
+    setResolvingBank(true);
+    try {
+      const resolved = await onVerifyPayoutAccount(bankCode, accountNumber.trim());
+      if (resolved?.accountName) {
+        setAccountName(resolved.accountName);
+      }
+    } finally {
+      setResolvingBank(false);
+    }
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -536,16 +667,27 @@ const PrivateAccountSettings = ({
           User ID: <span className="text-white font-mono">{sessionUser.id}</span>
         </div>
         <div className="text-xs text-slate-300">
-          Referral Code: <span className="text-amber-300 font-mono">{myRefCode}</span> (80 pts per referral)
+          Referral Code: <span className="text-amber-300 font-mono">{myRefCode}</span> (80 pts after verification/1st post)
+        </div>
+        <div className="pt-2">
+          <button
+            type="button"
+            onClick={onEnablePush}
+            className="rounded-xl border border-sky-500/50 bg-sky-500/15 text-sky-200 px-3.5 py-1.5 text-xs font-semibold hover:bg-sky-500/25"
+          >
+            {pushEnabled ? 'Lock-Screen Push Enabled ✓' : 'Enable Lock-Screen Push Alerts'}
+          </button>
         </div>
       </div>
+
+      <CashoutProgressCard points={points} postCount={postCount} isVerified={hasBadge} />
 
       <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <div className="text-sm font-semibold text-white">Points Wallet &amp; Rewards</div>
+            <div className="text-sm font-semibold text-white">Points Wallet &amp; OPay Payouts</div>
             <div className="text-xs text-slate-400">
-              Balance: <span className="text-amber-400 font-bold">{points} pts</span> • Daily +{DAILY_POINTS} pts • Referral +{REFERRAL_POINTS} pts
+              Balance: <span className="text-amber-400 font-bold">{points} pts</span> • Lagos Daily +{DAILY_POINTS} pts
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -568,25 +710,55 @@ const PrivateAccountSettings = ({
           </div>
         </div>
 
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-slate-800">
+          <select
+            value={bankCode}
+            onChange={(e) => setBankCode(e.target.value)}
+            className="rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-xs text-white"
+          >
+            {NIGERIAN_BANKS.map((b) => (
+              <option key={b.code} value={b.code}>
+                {b.name}
+              </option>
+            ))}
+          </select>
+          <input
+            type="text"
+            value={accountNumber}
+            onChange={(e) => setAccountNumber(e.target.value)}
+            placeholder="10-digit OPay / bank acct"
+            className="rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-xs text-white"
+          />
+          <button
+            type="button"
+            disabled={resolvingBank}
+            onClick={handleResolveAccount}
+            className="rounded-xl border border-amber-400/50 text-amber-300 font-semibold px-3 py-2 text-xs hover:bg-amber-400/10"
+          >
+            {resolvingBank ? 'Verifying...' : 'Verify Account Name'}
+          </button>
+        </div>
+
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            onRequestRedeem(payoutDetails);
-            setPayoutDetails('');
+            const bankLabel = NIGERIAN_BANKS.find((b) => b.code === bankCode)?.name || bankCode;
+            const summary = `${bankLabel} • ${accountNumber.trim()} • ${accountName.trim()}`;
+            onRequestRedeem(summary);
           }}
-          className="flex flex-col sm:flex-row gap-2 pt-2 border-t border-slate-800"
+          className="flex flex-col sm:flex-row gap-2"
         >
           <input
             type="text"
             required
-            value={payoutDetails}
-            onChange={(e) => setPayoutDetails(e.target.value)}
-            placeholder="Bank / OPay / Payoneer payout details"
+            value={accountName}
+            onChange={(e) => setAccountName(e.target.value)}
+            placeholder="Verified account holder name"
             className="flex-1 rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-xs text-white"
           />
           <button
             type="submit"
-            disabled={points < REDEEM_POINTS_COST}
+            disabled={!canRedeem || !accountNumber.trim() || !accountName.trim()}
             className="rounded-xl bg-amber-400 text-slate-950 font-semibold px-4 py-2 text-xs disabled:opacity-40"
           >
             Redeem {REDEEM_POINTS_COST} pts = ₦{REDEEM_NAIRA_VALUE}
@@ -656,19 +828,11 @@ const PrivateAccountSettings = ({
       </form>
 
       <div className="flex items-center justify-center gap-4 pt-2 text-[11px] text-slate-400">
-        <button
-          type="button"
-          onClick={() => onOpenLegal('tos')}
-          className="hover:text-amber-400 underline"
-        >
+        <button type="button" onClick={() => onOpenLegal('tos')} className="hover:text-amber-400 underline">
           Terms of Service
         </button>
         <span>•</span>
-        <button
-          type="button"
-          onClick={() => onOpenLegal('privacy')}
-          className="hover:text-amber-400 underline"
-        >
+        <button type="button" onClick={() => onOpenLegal('privacy')} className="hover:text-amber-400 underline">
           Privacy Policy
         </button>
       </div>
@@ -687,6 +851,9 @@ export default function App() {
   const [authError, setAuthError] = useState('');
 
   const [legalDoc, setLegalDoc] = useState(null);
+  const [pushEnabled, setPushEnabled] = useState(false);
+  const [selectedStarterIds, setSelectedStarterIds] = useState([]);
+
   const [activeTab, setActiveTab] = useState('home');
   const [profilesById, setProfilesById] = useState({});
   const [posts, setPosts] = useState([]);
@@ -755,6 +922,10 @@ export default function App() {
   );
 
   const myPoints = Number(myProfile?.points ?? 0);
+  const myPostCount = useMemo(
+    () => posts.filter((p) => p.user_id === sessionUser?.id).length,
+    [posts, sessionUser?.id]
+  );
   const unreadNotificationsCount = useMemo(
     () => notifications.filter((n) => !n.is_read).length,
     [notifications]
@@ -763,6 +934,13 @@ export default function App() {
     () => reports.filter((r) => r.status === 'pending').length,
     [reports]
   );
+
+  const starterGroups = useMemo(() => {
+    const matched = groups.filter((g) =>
+      STARTER_GROUP_NAMES.some((name) => g.name?.toLowerCase().includes(name.toLowerCase()))
+    );
+    return (matched.length ? matched : groups).slice(0, 5);
+  }, [groups]);
 
   useEffect(() => {
     let mounted = true;
@@ -807,10 +985,7 @@ export default function App() {
   };
 
   const loadReels = async () => {
-    const { data, error } = await supabase
-      .from('reels')
-      .select('*')
-      .order('created_at', { ascending: false });
+    const { data, error } = await supabase.from('reels').select('*').order('created_at', { ascending: false });
     if (!error && Array.isArray(data)) setReels(data);
   };
 
@@ -847,10 +1022,7 @@ export default function App() {
   };
 
   const loadGroups = async () => {
-    const { data, error } = await supabase
-      .from('groups')
-      .select('*')
-      .order('created_at', { ascending: false });
+    const { data, error } = await supabase.from('groups').select('*').order('created_at', { ascending: false });
     if (!error && Array.isArray(data)) setGroups(data);
   };
 
@@ -865,10 +1037,7 @@ export default function App() {
   };
 
   const loadReports = async () => {
-    const { data, error } = await supabase
-      .from('reports')
-      .select('*')
-      .order('created_at', { ascending: false });
+    const { data, error } = await supabase.from('reports').select('*').order('created_at', { ascending: false });
     if (!error && Array.isArray(data)) setReports(data);
   };
 
@@ -911,6 +1080,38 @@ export default function App() {
     await supabase.from('profiles').update({ last_seen: new Date().toISOString() }).eq('id', uid);
   };
 
+  const handleEnablePush = async () => {
+    if (!sessionUser?.id) return;
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+      alert('Push notifications are not supported on this browser.');
+      return;
+    }
+    if (!VAPID_PUBLIC_KEY) {
+      alert('Set VITE_VAPID_PUBLIC_KEY in your environment to enable Web Push.');
+      return;
+    }
+    const permission = await Notification.requestPermission();
+    if (permission !== 'granted') {
+      alert('Notification permission was not granted.');
+      return;
+    }
+    const reg = await navigator.serviceWorker.register('/sw.js');
+    const sub = await reg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
+    });
+    const json = sub.toJSON();
+    await supabase.from('push_subscriptions').upsert({
+      id: createId('push'),
+      user_id: sessionUser.id,
+      endpoint: sub.endpoint,
+      p256dh: json.keys?.p256dh || '',
+      auth: json.keys?.auth || '',
+    });
+    setPushEnabled(true);
+    alert('Lock-screen push alerts enabled!');
+  };
+
   useEffect(() => {
     if (!sessionUser?.id) return;
     touchLastSeen(sessionUser.id);
@@ -928,10 +1129,12 @@ export default function App() {
     loadReports();
     loadRedemptions(sessionUser.id);
 
+    supabase.rpc('claim_referral_bonus_if_eligible', { referee_id: sessionUser.id }).then(() => {});
+
     const heartbeat = setInterval(() => touchLastSeen(sessionUser.id), 60000);
 
     const channel = supabase
-      .channel(`lcf-hub-v2-${sessionUser.id}`)
+      .channel(`lcf-hub-v3-${sessionUser.id}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'posts' }, () => loadPosts())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'post_likes' }, () => loadPostLikes())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'reels' }, () => loadReels())
@@ -1045,45 +1248,29 @@ export default function App() {
           username: cleanHandle,
           referral_code: data.user.id.slice(0, 8),
           referred_by: referrer?.id || null,
-          points: referrer ? DAILY_POINTS : 0,
+          points: 0,
+          referral_bonus_awarded: false,
+          onboarding_groups_done: false,
           is_verified: cleanHandle === 'lekkxygold',
           last_seen: new Date().toISOString(),
         });
-        if (referrer?.id) {
-          await supabase
-            .from('profiles')
-            .update({ points: Number(referrer.points || 0) + REFERRAL_POINTS })
-            .eq('id', referrer.id);
-          await notifyUserAndLekkxygold(
-            referrer.id,
-            'referral',
-            `${myDisplayName || cleanHandle} joined with your referral (+${REFERRAL_POINTS} pts).`
-          );
-        }
       }
     }
   };
 
   const handleClaimDailyPoints = async () => {
     if (!sessionUser?.id) return;
-    const lastClaim = myProfile?.last_daily_claim ? new Date(myProfile.last_daily_claim).getTime() : 0;
-    const dayMs = 24 * 60 * 60 * 1000;
-    if (Date.now() - lastClaim < dayMs) {
-      alert('You already claimed your daily 5 points today. Come back in 24 hours.');
-      return;
-    }
-    const nowIso = new Date().toISOString();
-    const nextPoints = myPoints + DAILY_POINTS;
-    const { error } = await supabase
-      .from('profiles')
-      .update({ points: nextPoints, last_daily_claim: nowIso })
-      .eq('id', sessionUser.id);
+    const { data, error } = await supabase.rpc('claim_daily_points_lagos');
     if (error) {
       alert(`Claim failed: ${error.message}`);
       return;
     }
+    if (!data?.ok) {
+      alert('Already claimed today (Africa/Lagos time). Come back tomorrow.');
+      return;
+    }
     await loadProfiles();
-    alert(`Claimed +${DAILY_POINTS} daily points!`);
+    alert(`Claimed +${DAILY_POINTS} daily points! Balance: ${data.points} pts.`);
   };
 
   const handleBuyVerifiedBadge = async () => {
@@ -1100,39 +1287,84 @@ export default function App() {
       alert(`Purchase failed: ${error.message}`);
       return;
     }
+    await supabase.rpc('claim_referral_bonus_if_eligible', { referee_id: sessionUser.id });
     await loadProfiles();
     alert('Verified badge unlocked!');
   };
 
-  const handleRequestRedeem = async (payoutDetails) => {
-    if (!sessionUser?.id || myPoints < REDEEM_POINTS_COST) return;
-    const { error: insErr } = await supabase.from('point_redemptions').insert([
-      {
-        id: createId('rdm'),
-        user_id: sessionUser.id,
-        points_spent: REDEEM_POINTS_COST,
-        naira_amount: REDEEM_NAIRA_VALUE,
-        payout_details: payoutDetails.trim(),
-        status: 'pending',
-      },
-    ]);
-    if (insErr) {
-      alert(`Redemption failed: ${insErr.message}`);
+  const handleVerifyPayoutAccount = async (bankCode, accountNumber) => {
+    if (!BANK_RESOLVE_ENDPOINT) {
+      alert('Configure VITE_BANK_RESOLVE_ENDPOINT (Paystack/Flutterwave server proxy) for auto-verification.');
+      return null;
+    }
+    const res = await fetch(
+      `${BANK_RESOLVE_ENDPOINT}?bank_code=${encodeURIComponent(bankCode)}&account_number=${encodeURIComponent(accountNumber)}`
+    );
+    if (!res.ok) {
+      alert('Could not verify account name.');
+      return null;
+    }
+    const payload = await res.json();
+    const resolvedName = payload?.account_name || payload?.data?.account_name || '';
+    if (resolvedName && sessionUser?.id) {
+      await supabase
+        .from('profiles')
+        .update({
+          payout_bank_code: bankCode,
+          payout_account_number: accountNumber,
+          payout_account_name: resolvedName,
+          payout_verified: true,
+        })
+        .eq('id', sessionUser.id);
+      await loadProfiles();
+    }
+    return { accountName: resolvedName };
+  };
+
+  const handleRequestRedeem = async (payoutSummary) => {
+    if (!sessionUser?.id) return;
+    const { data, error } = await supabase.rpc('redeem_points_naira', {
+      payout_summary: payoutSummary,
+    });
+    if (error) {
+      alert(`Redemption failed: ${error.message}`);
       return;
     }
-    await supabase
-      .from('profiles')
-      .update({ points: myPoints - REDEEM_POINTS_COST })
-      .eq('id', sessionUser.id);
+    if (!data?.ok) {
+      if (data?.reason === 'verify_or_post_first') {
+        alert('Publish at least 1 real post or verify your account before redeeming.');
+      } else {
+        alert(`Need ${REDEEM_POINTS_COST} points to redeem ₦${REDEEM_NAIRA_VALUE}.`);
+      }
+      return;
+    }
     await notifyUserAndLekkxygold(
       null,
       'redemption',
-      `${myDisplayName} requested ₦${REDEEM_NAIRA_VALUE} redemption (${REDEEM_POINTS_COST} pts).`,
+      `${myDisplayName} requested ₦${REDEEM_NAIRA_VALUE} redemption (${payoutSummary}).`,
       true
     );
     await loadProfiles();
     await loadRedemptions(sessionUser.id);
     alert(`Redemption requested for ₦${REDEEM_NAIRA_VALUE}.`);
+  };
+
+  const handleCompleteStarterGroups = async () => {
+    if (!sessionUser?.id) return;
+    for (const gid of selectedStarterIds) {
+      const exists = groupMembers.some((m) => m.group_id === gid && m.user_id === sessionUser.id);
+      if (!exists) {
+        await supabase.from('group_members').insert([
+          { id: createId('gm'), group_id: gid, user_id: sessionUser.id, role: 'member' },
+        ]);
+      }
+    }
+    await supabase
+      .from('profiles')
+      .update({ onboarding_groups_done: true })
+      .eq('id', sessionUser.id);
+    await loadGroupMembers();
+    await loadProfiles();
   };
 
   const handleTogglePostLike = async (post) => {
@@ -1194,7 +1426,9 @@ export default function App() {
       }
       setPostText('');
       clearPostMedia();
+      await supabase.rpc('claim_referral_bonus_if_eligible', { referee_id: sessionUser.id });
       await loadPosts();
+      await loadProfiles();
     } catch (err) {
       alert(`Failed to publish post: ${err.message}`);
     } finally {
@@ -1212,6 +1446,7 @@ export default function App() {
     setUploadingReel(true);
     try {
       const uploaded = await uploadToCloudinary(file, 'video');
+      const streamedUrl = toCloudinary720p(uploaded.url);
       const { error } = await supabase.from('reels').insert([
         {
           id: createId('reel'),
@@ -1219,8 +1454,8 @@ export default function App() {
           author_name: myDisplayName,
           username: myProfile?.username || sessionUser.user_metadata?.username || null,
           author_avatar: myProfile?.avatar_url || null,
-          video_url: uploaded.url,
-          media_url: uploaded.url,
+          video_url: streamedUrl,
+          media_url: streamedUrl,
           caption,
           likes_count: 0,
           comments_count: 0,
@@ -1598,6 +1833,7 @@ export default function App() {
       alert(`Failed to update profile: ${error.message}`);
       return;
     }
+    await supabase.rpc('claim_referral_bonus_if_eligible', { referee_id: sessionUser.id });
     await loadProfiles();
   };
 
@@ -1617,7 +1853,7 @@ export default function App() {
 
   if (!sessionUser) {
     return (
-      <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-[#0b0f17] text-white flex items-center justify-center p-4">
+      <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-[#0b0f17] text-white flex items-center justify-center p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
         <form
           onSubmit={handleAuthSubmit}
           className="w-full max-w-sm rounded-2xl border border-slate-800 bg-slate-900 p-6 space-y-4"
@@ -1640,7 +1876,7 @@ export default function App() {
                 type="text"
                 value={referralInput}
                 onChange={(e) => setReferralInput(e.target.value)}
-                placeholder="Referral code (optional, +80 pts to referrer)"
+                placeholder="Referral code (optional, +80 pts after post/verify)"
                 className="w-full rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-sm text-white"
               />
             </>
@@ -1676,19 +1912,11 @@ export default function App() {
             {authMode === 'login' ? 'Need an account? Sign up' : 'Already have an account? Sign in'}
           </button>
           <div className="flex items-center justify-center gap-4 pt-2 text-[11px] text-slate-400 border-t border-slate-800">
-            <button
-              type="button"
-              onClick={() => setLegalDoc('tos')}
-              className="hover:text-amber-400 underline"
-            >
+            <button type="button" onClick={() => setLegalDoc('tos')} className="hover:text-amber-400 underline">
               Terms of Service
             </button>
             <span>•</span>
-            <button
-              type="button"
-              onClick={() => setLegalDoc('privacy')}
-              className="hover:text-amber-400 underline"
-            >
+            <button type="button" onClick={() => setLegalDoc('privacy')} className="hover:text-amber-400 underline">
               Privacy Policy
             </button>
           </div>
@@ -1727,6 +1955,9 @@ export default function App() {
   const groupMessages = messages.filter((m) => m.group_id === selectedGroupId);
   const grpTypingName = typingUsersByThread[`grp:${selectedGroupId}`] || '';
 
+  const showStarterOnboarding =
+    Boolean(myProfile) && !myProfile.onboarding_groups_done && starterGroups.length > 0;
+
   const renderReactionsBar = (messageId, mine) => {
     const msgRxns = reactions.filter((r) => r.message_id === messageId);
     return (
@@ -1761,7 +1992,7 @@ export default function App() {
       {m.image &&
         (isVideoUrl(m.image, m) ? (
           <video
-            src={m.image}
+            src={toCloudinary720p(m.image)}
             controls
             playsInline
             preload="metadata"
@@ -1777,7 +2008,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-[#0b0f17] text-slate-100 flex flex-col md:flex-row">
-      <aside className="w-full md:w-64 shrink-0 border-b md:border-b-0 md:border-r border-slate-800 bg-slate-900/60 p-4 flex md:flex-col justify-between gap-3 overflow-x-hidden">
+      <aside className="w-full md:w-64 shrink-0 border-b md:border-b-0 md:border-r border-slate-800 bg-slate-900/60 p-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:pb-4 flex md:flex-col justify-between gap-3 overflow-x-hidden">
         <div className="space-y-4 min-w-0">
           <div className="flex items-center justify-between">
             <div className="text-xl font-extrabold tracking-wide text-amber-400">LCF HUB</div>
@@ -1832,9 +2063,15 @@ export default function App() {
         </div>
       </aside>
 
-      <main className="flex-1 min-w-0 overflow-x-hidden p-4 md:p-6 max-w-4xl w-full mx-auto space-y-5">
+      <main className="flex-1 min-w-0 overflow-x-hidden p-4 md:p-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-8 max-w-4xl w-full mx-auto space-y-5">
         {activeTab === 'home' && (
           <>
+            <CashoutProgressCard
+              points={myPoints}
+              postCount={myPostCount}
+              isVerified={isLekkxygold || Boolean(myProfile?.is_verified)}
+            />
+
             <form
               onSubmit={handlePublishPost}
               className="rounded-2xl border border-slate-800 bg-slate-900/80 p-4 space-y-3"
@@ -1945,7 +2182,7 @@ export default function App() {
                     {mediaUrl &&
                       (isVideoUrl(mediaUrl, post) ? (
                         <video
-                          src={mediaUrl}
+                          src={toCloudinary720p(mediaUrl)}
                           controls
                           playsInline
                           preload="metadata"
@@ -2404,9 +2641,7 @@ export default function App() {
           <div className="space-y-4">
             {incomingRequests.length > 0 && (
               <div className="rounded-2xl border border-amber-400/50 bg-amber-400/10 p-3.5 space-y-2.5">
-                <div className="text-xs font-bold uppercase text-amber-300">
-                  Incoming Friend Requests
-                </div>
+                <div className="text-xs font-bold uppercase text-amber-300">Incoming Friend Requests</div>
                 {incomingRequests.map((req) => {
                   const sender = profilesById[req.user_id];
                   return (
@@ -2595,9 +2830,13 @@ export default function App() {
             profile={myProfile}
             isLekkxygold={isLekkxygold}
             points={myPoints}
+            postCount={myPostCount}
             redemptions={redemptions}
+            pushEnabled={pushEnabled}
+            onEnablePush={handleEnablePush}
             onClaimDaily={handleClaimDailyPoints}
             onBuyVerified={handleBuyVerifiedBadge}
+            onVerifyPayoutAccount={handleVerifyPayoutAccount}
             onRequestRedeem={handleRequestRedeem}
             onSaveProfile={handleSaveProfile}
             onSignOut={handleSignOut}
@@ -2605,6 +2844,50 @@ export default function App() {
           />
         )}
       </main>
+
+      {showStarterOnboarding && (
+        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+          <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-5 space-y-4">
+            <div className="text-sm font-bold text-amber-400">Join Active Starter Communities</div>
+            <div className="text-xs text-slate-300">
+              Pick a few lively groups to populate your feed right away.
+            </div>
+            <div className="space-y-2">
+              {starterGroups.map((grp) => {
+                const checked = selectedStarterIds.includes(grp.id);
+                return (
+                  <button
+                    key={grp.id}
+                    type="button"
+                    onClick={() =>
+                      setSelectedStarterIds((prev) =>
+                        prev.includes(grp.id) ? prev.filter((id) => id !== grp.id) : [...prev, grp.id]
+                      )
+                    }
+                    className={`w-full text-left rounded-xl border p-3 flex items-center justify-between ${
+                      checked ? 'border-amber-400 bg-amber-400/10' : 'border-slate-800 bg-slate-950'
+                    }`}
+                  >
+                    <PublicAuthorBadge
+                      authorName={grp.name}
+                      avatarUrl={grp.avatar_url}
+                      subtitle={grp.description || 'Active community'}
+                    />
+                    <span className="text-xs font-bold text-amber-300">{checked ? '✓' : '+'}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              onClick={handleCompleteStarterGroups}
+              className="w-full rounded-xl bg-amber-400 text-slate-950 font-semibold py-2 text-sm hover:bg-amber-300"
+            >
+              {selectedStarterIds.length ? `Join (${selectedStarterIds.length}) & Continue` : 'Continue to LCF Hub'}
+            </button>
+          </div>
+        </div>
+      )}
 
       {commentTarget && (
         <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
