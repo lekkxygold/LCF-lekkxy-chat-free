@@ -1,31 +1,72 @@
+
 self.addEventListener('push', (event) => {
-  let payload = { title: 'LCF Hub', body: 'New activity on LCF Hub', url: '/' };
+  let payload = {
+    title: 'LCF HUB',
+    body: 'You have new activity on LCF HUB.',
+    url: '/',
+    icon: '/icon-192.png',
+    badge: '/badge-72.png',
+    tag: 'lcf-notification',
+  };
+
   try {
-    if (event.data) payload = { ...payload, ...event.data.json() };
-  } catch (_) {}
+    if (event.data) {
+      payload = { ...payload, ...event.data.json() };
+    }
+  } catch (error) {
+    console.error('Invalid push notification payload:', error);
+  }
+
+  const notificationOptions = {
+    body: payload.body,
+    icon: payload.icon,
+    badge: payload.badge,
+    tag: payload.tag,
+    data: {
+      url: payload.url || '/',
+    },
+    vibrate: [150, 100, 150],
+  };
 
   event.waitUntil(
-    self.registration.showNotification(payload.title, {
-      body: payload.body,
-      icon: '/icon-192.png',
-      badge: '/badge-72.png',
-      data: { url: payload.url || '/' },
-    })
+    self.registration.showNotification(
+      payload.title || 'LCF HUB',
+      notificationOptions
+    )
   );
 });
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const targetUrl = event.notification.data?.url || '/';
+
+  const targetUrl = new URL(
+    event.notification.data?.url || '/',
+    self.location.origin
+  );
+
+  // Only allow navigation within LCF HUB's own origin.
+  if (targetUrl.origin !== self.location.origin) {
+    return;
+  }
+
   event.waitUntil(
-    clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+    clients.matchAll({
+      type: 'window',
+      includeUncontrolled: true,
+    }).then(async (clientList) => {
       for (const client of clientList) {
-        if ('focus' in client) {
-          client.navigate(targetUrl);
-          return client.focus();
+        if (client.url.startsWith(self.location.origin)) {
+          await client.focus();
+
+          if (client.url !== targetUrl.href) {
+            await client.navigate(targetUrl.href);
+          }
+
+          return;
         }
       }
-      return clients.openWindow(targetUrl);
+
+      return clients.openWindow(targetUrl.href);
     })
   );
 });
