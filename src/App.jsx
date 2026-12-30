@@ -1459,28 +1459,56 @@ export default function App() {
     await loadProfiles();
   };
 
-  const handleTogglePostLike = async (post) => {
-    if (!sessionUser?.id) return;
-    const existing = postLikes.find((l) => l.post_id === post.id && l.user_id === sessionUser.id);
-    if (existing) {
-      setPostLikes((prev) => prev.filter((l) => l.id !== existing.id));
-      const { error } = await supabase.from('post_likes').delete().eq('id', existing.id);
-      if (error) {
-        setPostLikes((prev) => (prev.some((l) => l.id === existing.id) ? prev : [...prev, existing]));
-        alert(`Could not remove like: ${error.message}`);
-      }
-    } else {
-      const row = { id: createId('like'), post_id: post.id, user_id: sessionUser.id };
-      setPostLikes((prev) => [...prev, row]);
-      const { error } = await supabase.from('post_likes').insert([row]);
-      if (error) {
-        setPostLikes((prev) => prev.filter((l) => l.id !== row.id));
-        alert(`Could not like post: ${error.message}`);
-      } else {
-        await notifyUserAndLekkxygold(post.user_id, 'like', `${myDisplayName} liked your post.`);
-      }
+  
+const handleTogglePostLike = async (post) => {
+  if (!sessionUser?.id) return;
+
+  const existing = postLikes.find(
+    (like) =>
+      String(like.post_id) === String(post.id) &&
+      like.user_id === sessionUser.id
+  );
+
+  if (existing) {
+    const { error } = await supabase
+      .from('post_likes')
+      .delete()
+      .eq('id', existing.id);
+
+    if (error) {
+      alert(`Could not remove like: ${error.message}`);
+      return;
     }
-  };
+
+    setPostLikes((prev) =>
+      prev.filter((like) => like.id !== existing.id)
+    );
+  } else {
+    const { data, error } = await supabase
+      .from('post_likes')
+      .insert([
+        {
+          post_id: String(post.id),
+          user_id: sessionUser.id
+        }
+      ])
+      .select()
+      .single();
+
+    if (error) {
+      alert(`Could not like post: ${error.message}`);
+      return;
+    }
+
+    setPostLikes((prev) => [...prev, data]);
+
+    await notifyUserAndLekkxygold(
+      post.user_id,
+      'like',
+      `${myDisplayName} liked your post.`
+    );
+  }
+};
 
   const handleSelectPostMedia = (e) => {
     const file = e.target.files?.[0];
