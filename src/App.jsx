@@ -40,6 +40,18 @@ const getReelMediaUrl = (reel) =>
   reel?.video ||
   '';
 
+const isVideoUrl = (url, record) => {
+  if (!url) return false;
+  if (record?.media_type === 'video' || record?.type === 'video' || record?.video_url) {
+    return true;
+  }
+  const clean = String(url).toLowerCase();
+  return (
+    clean.includes('/video/upload/') ||
+    /\.(mp4|webm|mov|m4v|ogg)(\?|$)/.test(clean)
+  );
+};
+
 const uploadToCloudinary = async (file) => {
   const resourceType = file.type?.startsWith('video/') ? 'video' : 'image';
   const endpoint = `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/${resourceType}/upload`;
@@ -108,14 +120,14 @@ const ReelsFeed = ({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 w-full max-w-full overflow-x-hidden">
       <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-3 flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center">
         <input
           type="text"
           value={caption}
           onChange={(e) => setCaption(e.target.value)}
           placeholder="Add a reel caption..."
-          className="flex-1 rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
+          className="flex-1 min-w-0 rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
         />
         <input
           ref={fileInputRef}
@@ -128,7 +140,7 @@ const ReelsFeed = ({
           type="button"
           disabled={uploadingReel}
           onClick={() => fileInputRef.current?.click()}
-          className="rounded-xl bg-amber-400 text-slate-950 font-semibold px-4 py-2 text-sm hover:bg-amber-300 disabled:opacity-50"
+          className="rounded-xl bg-amber-400 text-slate-950 font-semibold px-4 py-2 text-sm hover:bg-amber-300 disabled:opacity-50 shrink-0"
         >
           {uploadingReel ? 'Uploading Reel...' : 'Upload Reel'}
         </button>
@@ -139,7 +151,7 @@ const ReelsFeed = ({
           No reels yet. Upload the first video above.
         </div>
       ) : (
-        <div className="w-full h-[calc(100vh-13rem)] min-h-[520px] max-w-md mx-auto overflow-y-scroll snap-y snap-mandatory rounded-2xl bg-black border border-slate-800">
+        <div className="w-full h-[calc(100vh-13rem)] min-h-[520px] max-w-md mx-auto overflow-y-scroll overflow-x-hidden snap-y snap-mandatory rounded-2xl bg-black border border-slate-800">
           {reels.map((reel) => {
             const ownerProfile = profilesById?.[reel.user_id];
             const authorName = getDisplayName(reel, ownerProfile);
@@ -342,12 +354,15 @@ export default function App() {
 
   const [selectedFriendId, setSelectedFriendId] = useState('');
   const [messageText, setMessageText] = useState('');
+  const [messageImageFile, setMessageImageFile] = useState(null);
+  const [sendingMessage, setSendingMessage] = useState(false);
 
   const [commentTarget, setCommentTarget] = useState(null);
   const [comments, setComments] = useState([]);
   const [commentInput, setCommentInput] = useState('');
 
   const postFileRef = useRef(null);
+  const messageFileRef = useRef(null);
 
   const sessionUser = session?.user || null;
   const myProfile = sessionUser ? profilesById[sessionUser.id] : null;
@@ -421,10 +436,14 @@ export default function App() {
     if (!uid) return;
     const { data, error } = await supabase
       .from('messages')
-      .select('*')
-      .or(`sender_id.eq.${uid},receiver_id.eq.${uid}`)
+      .select('id,sender_id,recipient_id,text,image,created_at')
+      .or(`sender_id.eq.${uid},recipient_id.eq.${uid}`)
       .order('created_at', { ascending: true });
-    if (!error && Array.isArray(data)) {
+    if (error) {
+      console.error('loadMessages error:', error.message);
+      return;
+    }
+    if (Array.isArray(data)) {
       setMessages(data);
     }
   };
@@ -463,8 +482,8 @@ export default function App() {
       is_read: false,
     };
     const { error } = await supabase.from('notifications').insert([payload]);
-    if (!error && targetUserId === sessionUser?.id) {
-      setNotifications((prev) => [payload, ...prev]);
+    if (error) {
+      console.error('createNotification error:', error.message);
     }
   };
 
@@ -490,7 +509,7 @@ export default function App() {
         { event: 'INSERT', schema: 'public', table: 'messages' },
         (payload) => {
           const row = payload.new;
-          if (row?.sender_id === sessionUser.id || row?.receiver_id === sessionUser.id) {
+          if (row?.sender_id === sessionUser.id || row?.recipient_id === sessionUser.id) {
             setMessages((prev) => (prev.some((m) => m.id === row.id) ? prev : [...prev, row]));
           }
         }
@@ -595,9 +614,11 @@ export default function App() {
 
   const handleDeletePost = async (postId) => {
     const { error } = await supabase.from('posts').delete().eq('id', postId);
-    if (!error) {
-      setPosts((prev) => prev.filter((p) => p.id !== postId));
+    if (error) {
+      alert(`Failed to delete post: ${error.message}`);
+      return;
     }
+    setPosts((prev) => prev.filter((p) => p.id !== postId));
   };
 
   const handleTogglePostLike = (post) => {
@@ -674,31 +695,41 @@ export default function App() {
     };
 
     const { error } = await supabase.from('comments').insert([payload]);
-    if (!error) {
-      setComments((prev) => [...prev, payload]);
-      setCommentInput('');
-      if (commentTarget.kind === 'reel') {
-        const nextCount = (commentTarget.item.comments_count || 0) + 1;
-        setReels((prev) =>
-          prev.map((r) =>
-            r.id === commentTarget.item.id ? { ...r, comments_count: nextCount } : r
-          )
-        );
-        await supabase
-          .from('reels')
-          .update({ comments_count: nextCount })
-          .eq('id', commentTarget.item.id);
-      }
-      await createNotification(
-        commentTarget.item.user_id,
-        'comment',
-        `${myDisplayName} commented on your ${commentTarget.kind}.`
-      );
+    if (error) {
+      alert(`Failed to post comment: ${error.message}`);
+      return;
     }
+
+    setComments((prev) => [...prev, payload]);
+    setCommentInput('');
+    if (commentTarget.kind === 'reel') {
+      const nextCount = (commentTarget.item.comments_count || 0) + 1;
+      setReels((prev) =>
+        prev.map((r) =>
+          r.id === commentTarget.item.id ? { ...r, comments_count: nextCount } : r
+        )
+      );
+      await supabase
+        .from('reels')
+        .update({ comments_count: nextCount })
+        .eq('id', commentTarget.item.id);
+    }
+    await createNotification(
+      commentTarget.item.user_id,
+      'comment',
+      `${myDisplayName} commented on your ${commentTarget.kind}.`
+    );
   };
 
   const handleSendFriendRequest = async (targetUserId) => {
     if (!sessionUser?.id || targetUserId === sessionUser.id) return;
+    const alreadyConnected = friendships.some(
+      (f) =>
+        (f.user_id === sessionUser.id && f.friend_id === targetUserId) ||
+        (f.friend_id === sessionUser.id && f.user_id === targetUserId)
+    );
+    if (alreadyConnected) return;
+
     const { error } = await supabase.from('friendships').insert([
       {
         id: createId('fr'),
@@ -707,26 +738,56 @@ export default function App() {
         status: 'accepted',
       },
     ]);
-    if (!error) {
-      await loadFriendships(sessionUser.id);
-      await createNotification(targetUserId, 'friend', `${myDisplayName} connected with you.`);
+    if (error) {
+      alert(`Failed to add friend: ${error.message}`);
+      return;
     }
+    await loadFriendships(sessionUser.id);
+    await createNotification(targetUserId, 'friend', `${myDisplayName} connected with you.`);
   };
 
   const handleSendMessage = async (e) => {
     e.preventDefault();
-    if (!sessionUser?.id || !selectedFriendId || !messageText.trim()) return;
-    const payload = {
-      id: createId('msg'),
-      sender_id: sessionUser.id,
-      receiver_id: selectedFriendId,
-      content: messageText.trim(),
-    };
-    const { error } = await supabase.from('messages').insert([payload]);
-    if (!error) {
-      setMessages((prev) => (prev.some((m) => m.id === payload.id) ? prev : [...prev, payload]));
+    if (!sessionUser?.id || !selectedFriendId) return;
+    if (!messageText.trim() && !messageImageFile) return;
+
+    setSendingMessage(true);
+    try {
+      let imageUrl = null;
+      if (messageImageFile) {
+        const uploaded = await uploadToCloudinary(messageImageFile);
+        imageUrl = uploaded.url;
+      }
+
+      const payload = {
+        id: createId('msg'),
+        sender_id: sessionUser.id,
+        recipient_id: selectedFriendId,
+        text: messageText.trim(),
+        image: imageUrl,
+      };
+
+      const { data, error } = await supabase
+        .from('messages')
+        .insert([payload])
+        .select()
+        .single();
+
+      if (error) {
+        alert(`Failed to send message: ${error.message}`);
+        return;
+      }
+
+      const saved = data || payload;
+      setMessages((prev) => (prev.some((m) => m.id === saved.id) ? prev : [...prev, saved]));
       setMessageText('');
+      setMessageImageFile(null);
+      if (messageFileRef.current) messageFileRef.current.value = '';
       await createNotification(selectedFriendId, 'message', `${myDisplayName} sent you a message.`);
+    } catch (err) {
+      alert(`Failed to send message: ${err.message}`);
+    } finally {
+      setSendingMessage(false);
     }
   };
 
@@ -767,7 +828,7 @@ export default function App() {
 
   if (authLoading) {
     return (
-      <div className="min-h-screen bg-slate-950 text-slate-200 flex items-center justify-center text-sm">
+      <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-[#0b0f17] text-slate-200 flex items-center justify-center text-sm">
         Loading LCF Hub...
       </div>
     );
@@ -775,7 +836,7 @@ export default function App() {
 
   if (!sessionUser) {
     return (
-      <div className="min-h-screen bg-slate-950 text-white flex items-center justify-center p-4">
+      <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-[#0b0f17] text-white flex items-center justify-center p-4">
         <form
           onSubmit={handleAuthSubmit}
           className="w-full max-w-sm rounded-2xl border border-slate-800 bg-slate-900 p-6 space-y-4"
@@ -838,16 +899,16 @@ export default function App() {
   const allProfiles = Object.values(profilesById).filter((p) => p.id !== sessionUser.id);
   const threadMessages = messages.filter(
     (m) =>
-      (m.sender_id === sessionUser.id && m.receiver_id === selectedFriendId) ||
-      (m.sender_id === selectedFriendId && m.receiver_id === sessionUser.id)
+      (m.sender_id === sessionUser.id && m.recipient_id === selectedFriendId) ||
+      (m.sender_id === selectedFriendId && m.recipient_id === sessionUser.id)
   );
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col md:flex-row">
-      <aside className="w-full md:w-64 border-b md:border-b-0 md:border-r border-slate-800 bg-slate-900/60 p-4 flex md:flex-col justify-between gap-3">
-        <div className="space-y-4">
+    <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-[#0b0f17] text-slate-100 flex flex-col md:flex-row">
+      <aside className="w-full md:w-64 shrink-0 border-b md:border-b-0 md:border-r border-slate-800 bg-slate-900/60 p-4 flex md:flex-col justify-between gap-3 overflow-x-hidden">
+        <div className="space-y-4 min-w-0">
           <div className="text-xl font-extrabold tracking-wide text-amber-400">LCF HUB</div>
-          <nav className="flex md:flex-col gap-1.5 overflow-x-auto">
+          <nav className="flex md:flex-col gap-1.5 overflow-x-auto max-w-full pb-1">
             {[
               ['home', 'Home', 0],
               ['reels', 'Reels', 0],
@@ -861,7 +922,7 @@ export default function App() {
                 key={key}
                 type="button"
                 onClick={() => setActiveTab(key)}
-                className={`flex items-center justify-between text-left px-3.5 py-2 rounded-xl text-sm font-medium whitespace-nowrap ${
+                className={`flex items-center justify-between text-left px-3.5 py-2 rounded-xl text-sm font-medium whitespace-nowrap shrink-0 ${
                   activeTab === key
                     ? 'bg-amber-400 text-slate-950 font-semibold'
                     : 'text-slate-300 hover:bg-slate-800'
@@ -893,7 +954,7 @@ export default function App() {
         </div>
       </aside>
 
-      <main className="flex-1 p-4 md:p-6 max-w-4xl w-full mx-auto space-y-5">
+      <main className="flex-1 min-w-0 overflow-x-hidden p-4 md:p-6 max-w-4xl w-full mx-auto space-y-5">
         {activeTab === 'home' && (
           <>
             <form
@@ -918,7 +979,7 @@ export default function App() {
               {postMediaPreview && (
                 <div className="relative rounded-xl overflow-hidden border border-slate-800 max-h-80">
                   {postMediaFile?.type?.startsWith('video/') ? (
-                    <video src={postMediaPreview} controls className="w-full max-h-80 object-cover" />
+                    <video src={postMediaPreview} controls playsInline className="w-full max-h-80 object-cover" />
                   ) : (
                     <img src={postMediaPreview} alt="Preview" className="w-full max-h-80 object-cover" />
                   )}
@@ -963,11 +1024,12 @@ export default function App() {
                 const authorName = getDisplayName(post, owner);
                 const avatarUrl = post.author_avatar || owner?.avatar_url || '';
                 const isLiked = Boolean(likedPostIds[post.id]);
+                const mediaUrl = post.image_url || post.video_url || post.media_url || '';
 
                 return (
                   <article
                     key={post.id}
-                    className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 space-y-3"
+                    className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 space-y-3 overflow-hidden"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <PublicAuthorBadge
@@ -984,21 +1046,31 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => handleDeletePost(post.id)}
-                          className="text-xs text-slate-400 hover:text-rose-400"
+                          className="text-xs text-slate-400 hover:text-rose-400 shrink-0"
                         >
                           Delete
                         </button>
                       )}
                     </div>
                     {post.content && (
-                      <p className="text-sm text-slate-100 whitespace-pre-wrap">{post.content}</p>
+                      <p className="text-sm text-slate-100 whitespace-pre-wrap break-words">{post.content}</p>
                     )}
-                    {post.image_url && (
-                      <img
-                        src={post.image_url}
-                        alt={authorName}
-                        className="w-full rounded-xl max-h-[460px] object-cover border border-slate-800"
-                      />
+                    {mediaUrl && (
+                      isVideoUrl(mediaUrl, post) ? (
+                        <video
+                          src={mediaUrl}
+                          controls
+                          playsInline
+                          preload="metadata"
+                          className="w-full rounded-xl max-h-[460px] object-cover border border-slate-800 bg-black"
+                        />
+                      ) : (
+                        <img
+                          src={mediaUrl}
+                          alt={authorName}
+                          className="w-full rounded-xl max-h-[460px] object-cover border border-slate-800"
+                        />
+                      )
                     )}
                     <div className="pt-2 border-t border-slate-800/80 flex gap-5">
                       <button
@@ -1102,7 +1174,7 @@ export default function App() {
               ))}
             </div>
 
-            <div className="md:col-span-2 flex flex-col justify-between">
+            <div className="md:col-span-2 flex flex-col justify-between min-w-0">
               <div className="space-y-2 overflow-y-auto max-h-[360px] pr-1">
                 {!selectedFriendId ? (
                   <div className="text-sm text-slate-400">Select a member to chat.</div>
@@ -1110,32 +1182,54 @@ export default function App() {
                   threadMessages.map((m) => (
                     <div
                       key={m.id}
-                      className={`max-w-[75%] rounded-2xl px-3.5 py-2 text-sm ${
+                      className={`max-w-[80%] rounded-2xl px-3.5 py-2 text-sm space-y-1.5 ${
                         m.sender_id === sessionUser.id
                           ? 'ml-auto bg-amber-400 text-slate-950 font-medium'
                           : 'bg-slate-800 text-white'
                       }`}
                     >
-                      {m.content}
+                      {m.image && (
+                        <img
+                          src={m.image}
+                          alt="Attachment"
+                          className="rounded-xl max-h-56 w-full object-cover"
+                        />
+                      )}
+                      {m.text && <div className="break-words">{m.text}</div>}
                     </div>
                   ))
                 )}
               </div>
 
               {selectedFriendId && (
-                <form onSubmit={handleSendMessage} className="flex gap-2 pt-3 border-t border-slate-800">
+                <form onSubmit={handleSendMessage} className="flex flex-wrap gap-2 pt-3 border-t border-slate-800">
+                  <input
+                    ref={messageFileRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => setMessageImageFile(e.target.files?.[0] || null)}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => messageFileRef.current?.click()}
+                    className="rounded-xl border border-slate-700 px-3 py-2 text-xs text-slate-200 hover:bg-slate-800"
+                  >
+                    {messageImageFile ? 'Photo Ready' : 'Photo'}
+                  </button>
                   <input
                     type="text"
                     value={messageText}
                     onChange={(e) => setMessageText(e.target.value)}
                     placeholder="Write a message..."
-                    className="flex-1 rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-sm text-white"
+                    className="flex-1 min-w-[140px] rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-sm text-white"
                   />
                   <button
                     type="submit"
-                    className="rounded-xl bg-amber-400 text-slate-950 font-semibold px-4 py-2 text-sm"
+                    disabled={sendingMessage}
+                    className="rounded-xl bg-amber-400 text-slate-950 font-semibold px-4 py-2 text-sm disabled:opacity-50"
                   >
-                    Send
+                    {sendingMessage ? 'Sending...' : 'Send'}
                   </button>
                 </form>
               )}
@@ -1154,14 +1248,14 @@ export default function App() {
               return (
                 <div
                   key={person.id}
-                  className="flex items-center justify-between rounded-2xl border border-slate-800 bg-slate-900/70 p-3.5"
+                  className="flex items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-900/70 p-3.5"
                 >
                   <PublicAuthorBadge
                     authorName={getDisplayName(person)}
                     avatarUrl={person.avatar_url}
                     subtitle={person.username ? `@${person.username}` : 'Member'}
                   />
-                  <div className="flex gap-2">
+                  <div className="flex gap-2 shrink-0">
                     <button
                       type="button"
                       onClick={() => {
@@ -1209,11 +1303,21 @@ export default function App() {
                   >
                     {p.content && <p className="text-sm text-slate-100">{p.content}</p>}
                     {p.image_url && (
-                      <img
-                        src={p.image_url}
-                        alt={myDisplayName}
-                        className="w-full rounded-xl max-h-96 object-cover"
-                      />
+                      isVideoUrl(p.image_url, p) ? (
+                        <video
+                          src={p.image_url}
+                          controls
+                          playsInline
+                          preload="metadata"
+                          className="w-full rounded-xl max-h-96 object-cover bg-black"
+                        />
+                      ) : (
+                        <img
+                          src={p.image_url}
+                          alt={myDisplayName}
+                          className="w-full rounded-xl max-h-96 object-cover"
+                        />
+                      )
                     )}
                   </div>
                 ))}
