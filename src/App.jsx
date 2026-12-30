@@ -1234,7 +1234,9 @@ export default function App() {
         { event: '*', schema: 'public', table: 'notifications', filter: `user_id=eq.${sessionUser.id}` },
         () => loadNotifications(sessionUser.id)
       )
-      .subscribe();
+      .subscribe((status, err) => {
+  console.log('LCF Realtime status:', status, err || '');
+});
 
     const typingChannel = supabase.channel('lcf-typing').on('broadcast', { event: 'typing' }, ({ payload }) => {
       if (!payload?.userId || payload.userId === sessionUser.id) return;
