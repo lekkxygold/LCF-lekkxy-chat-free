@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from './supabaseClient';
+import LegalModal from './legal';
 
 const CLOUDINARY_CLOUD_NAME = 'xis4bzwm';
 const CLOUDINARY_UPLOAD_PRESET = 'lcf_hub_unsigned';
@@ -479,6 +480,7 @@ const PrivateAccountSettings = ({
   onRequestRedeem,
   onSaveProfile,
   onSignOut,
+  onOpenLegal,
 }) => {
   const [fullName, setFullName] = useState(profile?.full_name || profile?.username || '');
   const [username, setUsername] = useState(profile?.username || '');
@@ -652,6 +654,24 @@ const PrivateAccountSettings = ({
           </button>
         </div>
       </form>
+
+      <div className="flex items-center justify-center gap-4 pt-2 text-[11px] text-slate-400">
+        <button
+          type="button"
+          onClick={() => onOpenLegal('tos')}
+          className="hover:text-amber-400 underline"
+        >
+          Terms of Service
+        </button>
+        <span>•</span>
+        <button
+          type="button"
+          onClick={() => onOpenLegal('privacy')}
+          className="hover:text-amber-400 underline"
+        >
+          Privacy Policy
+        </button>
+      </div>
     </div>
   );
 };
@@ -666,6 +686,7 @@ export default function App() {
   const [referralInput, setReferralInput] = useState('');
   const [authError, setAuthError] = useState('');
 
+  const [legalDoc, setLegalDoc] = useState(null);
   const [activeTab, setActiveTab] = useState('home');
   const [profilesById, setProfilesById] = useState({});
   const [posts, setPosts] = useState([]);
@@ -1654,12 +1675,33 @@ export default function App() {
           >
             {authMode === 'login' ? 'Need an account? Sign up' : 'Already have an account? Sign in'}
           </button>
+          <div className="flex items-center justify-center gap-4 pt-2 text-[11px] text-slate-400 border-t border-slate-800">
+            <button
+              type="button"
+              onClick={() => setLegalDoc('tos')}
+              className="hover:text-amber-400 underline"
+            >
+              Terms of Service
+            </button>
+            <span>•</span>
+            <button
+              type="button"
+              onClick={() => setLegalDoc('privacy')}
+              className="hover:text-amber-400 underline"
+            >
+              Privacy Policy
+            </button>
+          </div>
         </form>
+        <LegalModal docType={legalDoc} onClose={() => setLegalDoc(null)} />
       </div>
     );
   }
 
   const allProfiles = Object.values(profilesById).filter((p) => p.id !== sessionUser.id);
+  const incomingRequests = friendships.filter(
+    (f) => f.status === 'pending' && f.friend_id === sessionUser.id
+  );
   const acceptedFriendIds = friendships
     .filter((f) => f.status === 'accepted')
     .map((f) => (f.user_id === sessionUser.id ? f.friend_id : f.user_id));
@@ -1750,7 +1792,7 @@ export default function App() {
               ['groups', 'Groups (400)', 0],
               ['notifications', 'Notifications', unreadNotificationsCount],
               ['messages', 'Messages', 0],
-              ['friends', 'Friends', 0],
+              ['friends', 'Friends', incomingRequests.length],
               ['profile', 'Profile', 0],
               ...(isLekkxygold ? [['moderation', 'Moderation', pendingReportsCount]] : []),
               ['settings', 'Settings', 0],
@@ -2359,72 +2401,114 @@ export default function App() {
         )}
 
         {activeTab === 'friends' && (
-          <div className="space-y-3">
-            {allProfiles.map((person) => {
-              const relation = friendships.find(
-                (f) =>
-                  (f.user_id === sessionUser.id && f.friend_id === person.id) ||
-                  (f.friend_id === sessionUser.id && f.user_id === person.id)
-              );
-              const isAccepted = relation?.status === 'accepted';
-              const incomingPending = relation?.status === 'pending' && relation?.friend_id === sessionUser.id;
-              const outgoingPending = relation?.status === 'pending' && relation?.user_id === sessionUser.id;
-
-              return (
-                <div
-                  key={person.id}
-                  className="flex items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-900/70 p-3.5"
-                >
-                  <PublicAuthorBadge
-                    authorName={getDisplayName(person)}
-                    avatarUrl={person.avatar_url}
-                    verified={isVerifiedMember(person)}
-                    subtitle={formatLastSeen(person.last_seen || person.updated_at)}
-                  />
-                  <div className="flex flex-wrap gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => openChatWith(person.id)}
-                      className="rounded-xl border border-slate-700 px-3 py-1.5 text-xs text-slate-200 hover:bg-slate-800"
+          <div className="space-y-4">
+            {incomingRequests.length > 0 && (
+              <div className="rounded-2xl border border-amber-400/50 bg-amber-400/10 p-3.5 space-y-2.5">
+                <div className="text-xs font-bold uppercase text-amber-300">
+                  Incoming Friend Requests
+                </div>
+                {incomingRequests.map((req) => {
+                  const sender = profilesById[req.user_id];
+                  return (
+                    <div
+                      key={req.id}
+                      className="flex items-center justify-between gap-3 rounded-xl bg-slate-950/70 p-2.5"
                     >
-                      Message
-                    </button>
-                    {incomingPending ? (
-                      <>
+                      <PublicAuthorBadge
+                        authorName={getDisplayName(sender)}
+                        avatarUrl={sender?.avatar_url}
+                        verified={isVerifiedMember(sender)}
+                        subtitle="Sent you a friend request"
+                      />
+                      <div className="flex gap-2 shrink-0">
                         <button
                           type="button"
-                          onClick={() => handleAcceptFriendRequest(relation)}
+                          onClick={() => handleAcceptFriendRequest(req)}
                           className="rounded-xl bg-emerald-400 text-slate-950 font-semibold px-3 py-1.5 text-xs"
                         >
                           Accept
                         </button>
                         <button
                           type="button"
-                          onClick={() => handleDeclineFriendRequest(relation)}
+                          onClick={() => handleDeclineFriendRequest(req)}
                           className="rounded-xl bg-rose-500 text-white font-semibold px-3 py-1.5 text-xs"
                         >
                           Decline
                         </button>
-                      </>
-                    ) : isAccepted ? (
-                      <span className="rounded-xl bg-slate-800 text-emerald-400 font-semibold px-3 py-1.5 text-xs">
-                        Friends
-                      </span>
-                    ) : outgoingPending ? (
-                      <span className="rounded-xl bg-slate-800 text-slate-400 px-3 py-1.5 text-xs">Pending</span>
-                    ) : (
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="space-y-3">
+              {allProfiles.map((person) => {
+                const relation = friendships.find(
+                  (f) =>
+                    (f.user_id === sessionUser.id && f.friend_id === person.id) ||
+                    (f.friend_id === sessionUser.id && f.user_id === person.id)
+                );
+                const isAccepted = relation?.status === 'accepted';
+                const incomingPending = relation?.status === 'pending' && relation?.friend_id === sessionUser.id;
+                const outgoingPending = relation?.status === 'pending' && relation?.user_id === sessionUser.id;
+
+                return (
+                  <div
+                    key={person.id}
+                    className="flex items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-900/70 p-3.5"
+                  >
+                    <PublicAuthorBadge
+                      authorName={getDisplayName(person)}
+                      avatarUrl={person.avatar_url}
+                      verified={isVerifiedMember(person)}
+                      subtitle={formatLastSeen(person.last_seen || person.updated_at)}
+                    />
+                    <div className="flex flex-wrap gap-2 shrink-0">
                       <button
                         type="button"
-                        onClick={() => handleSendFriendRequest(person.id)}
-                        className="rounded-xl bg-amber-400 text-slate-950 font-semibold px-3 py-1.5 text-xs"
+                        onClick={() => openChatWith(person.id)}
+                        className="rounded-xl border border-slate-700 px-3 py-1.5 text-xs text-slate-200 hover:bg-slate-800"
                       >
-                        Add Friend
+                        Message
                       </button>
-                    )}
+                      {incomingPending ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleAcceptFriendRequest(relation)}
+                            className="rounded-xl bg-emerald-400 text-slate-950 font-semibold px-3 py-1.5 text-xs"
+                          >
+                            Accept
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeclineFriendRequest(relation)}
+                            className="rounded-xl bg-rose-500 text-white font-semibold px-3 py-1.5 text-xs"
+                          >
+                            Decline
+                          </button>
+                        </>
+                      ) : isAccepted ? (
+                        <span className="rounded-xl bg-slate-800 text-emerald-400 font-semibold px-3 py-1.5 text-xs">
+                          Friends
+                        </span>
+                      ) : outgoingPending ? (
+                        <span className="rounded-xl bg-slate-800 text-slate-400 px-3 py-1.5 text-xs">Pending</span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => handleSendFriendRequest(person.id)}
+                          className="rounded-xl bg-amber-400 text-slate-950 font-semibold px-3 py-1.5 text-xs"
+                        >
+                          Add Friend
+                        </button>
+                      )}
+                    </div>
                   </div>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
         )}
 
@@ -2517,6 +2601,7 @@ export default function App() {
             onRequestRedeem={handleRequestRedeem}
             onSaveProfile={handleSaveProfile}
             onSignOut={handleSignOut}
+            onOpenLegal={setLegalDoc}
           />
         )}
       </main>
@@ -2604,6 +2689,8 @@ export default function App() {
           </form>
         </div>
       )}
+
+      <LegalModal docType={legalDoc} onClose={() => setLegalDoc(null)} />
     </div>
   );
 }
