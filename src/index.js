@@ -1,32 +1,17 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
 
-import React from 'react'
-import ReactDOM from 'react-dom/client'
-import App from './App.jsx'
-import './index.css'
-
-// Mount LCF HUB
-const rootElement = document.getElementById('root')
-
-if (!rootElement) {
-  throw new Error('Root element not found. Check index.html.')
+/* LCF HUB global styles */
+html,
+body,
+#root {
+  min-height: 100%;
+  margin: 0;
 }
 
-ReactDOM.createRoot(rootElement).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>,
-)
-
-// Register Service Worker for PWA installation
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker
-      .register('/sw.js')
-      .then((registration) => {
-        console.log('LCF HUB Service Worker registered:', registration.scope)
-      })
-      .catch((error) => {
-        console.error('LCF HUB Service Worker registration failed:', error)
-      })
-  })
+body {
+  background-color: #0F172A;
+  color: #F8FAFC;
+  font-family: Arial, sans-serif;
 }
