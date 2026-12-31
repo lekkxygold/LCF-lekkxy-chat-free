@@ -1305,15 +1305,19 @@ const handleEnablePush = async () => {
 
     await navigator.serviceWorker.ready;
 
-    let sub = await reg.pushManager.getSubscription();
+   let sub = await reg.pushManager.getSubscription();
 
-    if (!sub) {
-      sub = await reg.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey:
-          urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
-      });
-    }
+// Remove the old subscription created with the previous VAPID key.
+if (sub) {
+  await sub.unsubscribe();
+}
+
+// Create a fresh subscription using the new public key.
+sub = await reg.pushManager.subscribe({
+  userVisibleOnly: true,
+  applicationServerKey:
+    urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
+});
 
     const json = sub.toJSON();
 
