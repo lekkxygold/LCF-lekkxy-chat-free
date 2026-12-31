@@ -4,8 +4,8 @@ self.addEventListener('push', (event) => {
     title: 'LCF HUB',
     body: 'You have new activity on LCF HUB.',
     url: '/',
-    icon: '/icon-192.png',
-    badge: '/badge-72.png',
+    icon: '/logo192.png',
+    badge: '/logo192.png',
     tag: 'lcf-notification',
   };
 
@@ -44,7 +44,6 @@ self.addEventListener('notificationclick', (event) => {
     self.location.origin
   );
 
-  // Only allow navigation within LCF HUB's own origin.
   if (targetUrl.origin !== self.location.origin) {
     return;
   }
