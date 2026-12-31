@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1, viewport-fit=cover"
+  />
+
+  <title>LCF Hub | Connect. Chat. Stay Connected.</title>
+  <meta
+    name="description"
+    content="LCF Hub is a social community to connect, chat, share updates, discover groups, watch videos and earn rewards."
+  />
+  <meta name="theme-color" content="#0F172A" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="application-name" content="LCF Hub" />
+
+  <!-- PWA -->
+  <link rel="manifest" href="%PUBLIC_URL%/manifest.json" />
+  <link rel="icon" type="image/png" href="%PUBLIC_URL%/logo192.png" />
+  <link rel="apple-touch-icon" href="%PUBLIC_URL%/logo192.png" />
+
+  <!-- Apple Web App -->
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="LCF Hub" />
+
+  <!-- Social sharing -->
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="LCF Hub" />
+  <meta property="og:description" content="Connect. Chat. Stay Connected." />
+  <meta property="og:image" content="%PUBLIC_URL%/logo512.png" />
+
+  <!-- Brand typography -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+
+  <!--
+    Keep the CDN temporarily: the current App.jsx uses Tailwind utility classes.
+    Removing it before configuring Tailwind in the CRA/PostCSS build would break styling.
+    Migrate Tailwind into the build pipeline separately to remove the production warning.
+  -->
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body>
+  <noscript>JavaScript must be enabled to use LCF Hub.</noscript>
+  <div id="root"></div>
+</body>
+</html>
