@@ -403,7 +403,7 @@ const ReelSlide = ({
             })
           }
           className="w-11 h-11 rounded-full bg-slate-900/80 border border-white/15 text-rose-300 text-[10px] font-semibold hover:border-rose-400"
-        >
+        >handleEnablePush
           Report
         </button>
       </div>
@@ -1259,37 +1259,95 @@ export default function App() {
     await supabase.from('profiles').update({ last_seen: new Date().toISOString() }).eq('id', uid);
   };
 
-  const handleEnablePush = async () => {
-    if (!sessionUser?.id) return;
-    if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+  
+const VAPID_PUBLIC_KEY = process.env.REACT_APP_VAPID_PUBLIC_KEY;
+
+const urlBase64ToUint8Array = (base64String) => {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding)
+    .replace(/-/g, '+')
+    .replace(/_/g, '/');
+
+  const rawData = window.atob(base64);
+  return Uint8Array.from(
+    [...rawData].map((char) => char.charCodeAt(0))
+  );
+};
+
+const handleEnablePush = async () => {
+  try {
+    if (!sessionUser?.id) {
+      alert('Please log in before enabling notifications.');
+      return;
+    }
+
+    if (
+      !('serviceWorker' in navigator) ||
+      !('PushManager' in window)
+    ) {
       alert('Push notifications are not supported on this browser.');
       return;
     }
+
     if (!VAPID_PUBLIC_KEY) {
-      alert('Set REACT_APP_VAPID_PUBLIC_KEY in your environment to enable Web Push.');
+      alert('REACT_APP_VAPID_PUBLIC_KEY is missing.');
       return;
     }
+
     const permission = await Notification.requestPermission();
+
     if (permission !== 'granted') {
       alert('Notification permission was not granted.');
       return;
     }
+
     const reg = await navigator.serviceWorker.register('/sw.js');
-    const sub = await reg.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
-    });
+
+    await navigator.serviceWorker.ready;
+
+    let sub = await reg.pushManager.getSubscription();
+
+    if (!sub) {
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey:
+          urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
+      });
+    }
+
     const json = sub.toJSON();
-    await supabase.from('push_subscriptions').upsert({
-      id: createId('push'),
-      user_id: sessionUser.id,
-      endpoint: sub.endpoint,
-      p256dh: json.keys?.p256dh || '',
-      auth: json.keys?.auth || '',
-    });
+
+    if (!json.keys?.p256dh || !json.keys?.auth) {
+      throw new Error('Push subscription keys are missing.');
+    }
+
+    const { error } = await supabase
+      .from('push_subscriptions')
+      .upsert(
+        {
+          id: createId('push'),
+          user_id: sessionUser.id,
+          endpoint: sub.endpoint,
+          p256dh: json.keys.p256dh,
+          auth: json.keys.auth,
+        },
+        { onConflict: 'endpoint' }
+      );
+
+    if (error) throw error;
+
     setPushEnabled(true);
-    alert('Lock-screen push alerts enabled!');
-  };
+    alert('Lock-screen push notifications enabled successfully!');
+
+  } catch (error) {
+    console.error('LCF push registration error:', error);
+    setPushEnabled(false);
+    alert(
+      'Could not enable push notifications: ' +
+      (error.message || 'Unknown error')
+    );
+  }
+};
 
   useEffect(() => {
     if (!sessionUser?.id) return;
