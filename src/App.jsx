@@ -1982,37 +1982,126 @@ const handleTogglePostLike = async (post) => {
     if (postFileRef.current) postFileRef.current.value = '';
   };
 
+  
   const handlePublishPost = async (e) => {
     e.preventDefault();
+
     if (!sessionUser?.id || (!postText.trim() && !postMediaFile)) return;
+
     setPublishingPost(true);
+
     try {
       let uploadedUrl = null;
+
       if (postMediaFile) {
         const uploaded = await uploadToCloudinary(postMediaFile);
         uploadedUrl = uploaded.url;
       }
+
       const { error } = await supabase.from('posts').insert([
         {
           id: createId('post'),
           user_id: sessionUser.id,
           user_name: myDisplayName,
-          username: myProfile?.username || sessionUser.user_metadata?.username || null,
+          username:
+            myProfile?.username ||
+            sessionUser.user_metadata?.username ||
+            null,
           author_name: myDisplayName,
           author_avatar: myProfile?.avatar_url || null,
           content: postText.trim(),
           image_url: uploadedUrl,
         },
       ]);
-      const handleUploadReel = async (file, caption) => {
-  if (!sessionUser?.id) return;
 
-  setUploadingReel(true);
+      if (error) {
+        alert(`Failed to publish post: ${error.message}`);
+        return;
+      }
 
-  try {
-    const uploaded = await uploadToCloudinary(file, 'video');
-    const streamedUrl = toCloudinary720p(uploaded.url);
+      setPostText('');
+      clearPostMedia();
+      await loadPosts();
 
+    } catch (err) {
+      alert(`Post publishing failed: ${err.message}`);
+    } finally {
+      setPublishingPost(false);
+    }
+  };
+
+  const handleDeletePost = async (postId) => {
+    const { error } = await supabase
+      .from('posts')
+      .delete()
+      .eq('id', postId);
+
+    if (!error) {
+      setPosts((prev) => prev.filter((p) => p.id !== postId));
+    }
+  };
+
+  const handleSharePost = async (post) => {
+    const shareUrl = `${window.location.origin}${window.location.pathname}?post=${encodeURIComponent(post.id)}`;
+
+    const shareData = {
+      title: `Post by ${getDisplayName(post, profilesById[post.user_id])} on LCF Hub`,
+      text: post.content?.trim() || 'Check out this post on LCF Hub.',
+      url: shareUrl,
+    };
+
+    try {
+      if (navigator.share) {
+        await navigator.share(shareData);
+      } else if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(
+          `${shareData.text} ${shareUrl}`
+        );
+        alert('Post link copied. You can share it anywhere.');
+      } else {
+        alert(`Copy this post link: ${shareUrl}`);
+      }
+    } catch (err) {
+      if (err?.name !== 'AbortError') {
+        alert(`Could not share this post: ${err.message}`);
+      }
+    }
+  };
+
+  const handleUploadReel = async (file, caption) => {
+    if (!sessionUser?.id || !file) return;
+
+    setUploadingReel(true);
+
+    try {
+      const uploaded = await uploadToCloudinary(file, 'video');
+      const streamedUrl = toCloudinary720p(uploaded.url);
+
+      const { error } = await supabase.from('reels').insert([
+        {
+          id: createId('reel'),
+          user_id: sessionUser.id,
+          user: myDisplayName,
+          caption: caption || '',
+          url: streamedUrl,
+          isvideo: true,
+          likes_count: 0,
+          comments_count: 0,
+        },
+      ]);
+
+      if (error) {
+        alert(`Failed to publish reel: ${error.message}`);
+        return;
+      }
+
+      await loadReels();
+    } catch (err) {
+      alert(`Reel upload failed: ${err.message}`);
+    } finally {
+      setUploadingReel(false);
+    }
+  };
     const { error } = await supabase.from('reels').insert([
       {
         id: createId('reel'),
