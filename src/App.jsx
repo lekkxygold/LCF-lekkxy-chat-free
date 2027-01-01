@@ -2712,7 +2712,12 @@ const handleTogglePostLike = async (post) => {
       </div>
     );
   }
+const isMigrationPage =
+  new URLSearchParams(window.location.search).get('tool') === 'reel-migration';
 
+if (isLekkxygold && isMigrationPage) {
+  return <ReelMigrationTool />;
+}
   // Temporary owner-only migration screen. Open with ?tool=reel-migration.
   // Access is gated by the existing Supabase Auth owner UUID check.
   if (
