@@ -2718,6 +2718,15 @@ const isMigrationPage =
 if (isLekkxygold && isMigrationPage) {
   return <ReelMigrationTool />;
 }
+  
+  console.log('Migration diagnostics:', {
+  signedIn: Boolean(sessionUser),
+  ownerIdConfigured: Boolean(LCF_OWNER_USER_ID),
+  ownerMatch: isLekkxygold,
+  migrationRequested:
+    new URLSearchParams(window.location.search).get('tool') === 'reel-migration',
+});
+  
   // Temporary owner-only migration screen. Open with ?tool=reel-migration.
   // Access is gated by the existing Supabase Auth owner UUID check.
   if (
