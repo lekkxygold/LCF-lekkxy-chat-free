@@ -151,25 +151,53 @@ const urlBase64ToUint8Array = (base64String) => {
 };
 
 const uploadToCloudinary = async (fileOrBlob, forcedType = null) => {
-  const mime = fileOrBlob?.type || '';
+  if (!fileOrBlob) {
+    throw new Error('No file was provided for upload.');
+  }
+
+  const mime = fileOrBlob.type || '';
   const resourceType =
     forcedType ||
-    (mime.startsWith('video/') || mime.startsWith('audio/') ? 'video' : 'image');
+    (mime.startsWith('video/') || mime.startsWith('audio/')
+      ? 'video'
+      : 'image');
 
   const endpoint = `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/${resourceType}/upload`;
+
   const formData = new FormData();
-  formData.append('file', fileOrBlob, fileOrBlob?.name || `voice_${Date.now()}.webm`);
+  formData.append(
+    'file',
+    fileOrBlob,
+    fileOrBlob.name || `upload_${Date.now()}`
+  );
   formData.append('upload_preset', CLOUDINARY_UPLOAD_PRESET);
 
-  const res = await fetch(endpoint, { method: 'POST', body: formData });
-  if (!res.ok) {
-    const errText = await res.text();
-    throw new Error(`Cloudinary upload failed (${res.status}): ${errText}`);
-  }
-  const data = await res.json();
-  return { url: data.secure_url, resourceType };
-};
+  const res = await fetch(endpoint, {
+    method: 'POST',
+    body: formData,
+  });
 
+  const data = await res.json().catch(() => ({}));
+
+  if (!res.ok) {
+    throw new Error(
+      data?.error?.message || `Cloudinary upload failed (${res.status}).`
+    );
+  }
+
+  if (
+    !data.secure_url ||
+    !data.secure_url.startsWith('https://res.cloudinary.com/') ||
+    data.resource_type !== resourceType
+  ) {
+    throw new Error('Cloudinary returned an invalid upload response.');
+  }
+
+  return {
+    url: data.secure_url,
+    resourceType: data.resource_type,
+  };
+};
 const VerifiedBadge = () => (
   <span
     title="Verified"
