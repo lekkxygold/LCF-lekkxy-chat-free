@@ -2004,22 +2004,40 @@ const handleTogglePostLike = async (post) => {
           image_url: uploadedUrl,
         },
       ]);
-      if (error) {
-        alert(`Failed to publish post: ${error.message}`);
-        return;
-      }
-      setPostText('');
-      clearPostMedia();
-      await supabase.rpc('claim_referral_bonus_if_eligible', { referee_id: sessionUser.id });
-      await loadPosts();
-      await loadProfiles();
-    } catch (err) {
-      alert(`Failed to publish post: ${err.message}`);
-    } finally {
-      setPublishingPost(false);
-    }
-  };
+      const handleUploadReel = async (file, caption) => {
+  if (!sessionUser?.id) return;
 
+  setUploadingReel(true);
+
+  try {
+    const uploaded = await uploadToCloudinary(file, 'video');
+    const streamedUrl = toCloudinary720p(uploaded.url);
+
+    const { error } = await supabase.from('reels').insert([
+      {
+        id: createId('reel'),
+        user_id: sessionUser.id,
+        user: myDisplayName,
+        caption,
+        url: streamedUrl,
+        isvideo: true,
+        likes_count: 0,
+        comments_count: 0,
+      },
+    ]);
+
+    if (error) {
+      alert(`Failed to publish reel: ${error.message}`);
+      return;
+    }
+
+    await loadReels();
+  } catch (err) {
+    alert(`Reel upload failed: ${err.message}`);
+  } finally {
+    setUploadingReel(false);
+  }
+};
   const handleDeletePost = async (postId) => {
     const { error } = await supabase.from('posts').delete().eq('id', postId);
     if (!error) setPosts((prev) => prev.filter((p) => p.id !== postId));
