@@ -2106,21 +2106,46 @@ const handleTogglePostLike = async (post) => {
   }
 };
 
-  const handleSelectPostMedia = (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (postMediaPreview) URL.revokeObjectURL(postMediaPreview);
-    setPostMediaFile(file);
-    setPostMediaPreview(URL.createObjectURL(file));
-  };
+ const handleSelectPostMedia = (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
 
-  const clearPostMedia = () => {
-    if (postMediaPreview) URL.revokeObjectURL(postMediaPreview);
-    setPostMediaFile(null);
-    setPostMediaPreview('');
-    if (postFileRef.current) postFileRef.current.value = '';
-  };
+  const MAX_IMAGE_SIZE = 10 * 1024 * 1024;
+  const MAX_VIDEO_SIZE = 50 * 1024 * 1024;
 
+  const isImage = file.type.startsWith('image/');
+  const isVideo = ['video/mp4', 'video/webm'].includes(file.type);
+
+  if (!isImage && !isVideo) {
+    alert('Please select a supported image, MP4, or WebM video.');
+    e.target.value = '';
+    return;
+  }
+
+  const maxSize = isVideo ? MAX_VIDEO_SIZE : MAX_IMAGE_SIZE;
+
+  if (file.size > maxSize) {
+    alert(
+      isVideo
+        ? 'Videos must not exceed 50 MB.'
+        : 'Images must not exceed 10 MB.'
+    );
+    e.target.value = '';
+    return;
+  }
+
+  if (postMediaPreview) URL.revokeObjectURL(postMediaPreview);
+
+  setPostMediaFile(file);
+  setPostMediaPreview(URL.createObjectURL(file));
+};
+
+const clearPostMedia = () => {
+  if (postMediaPreview) URL.revokeObjectURL(postMediaPreview);
+  setPostMediaFile(null);
+  setPostMediaPreview('');
+  if (postFileRef.current) postFileRef.current.value = '';
+};
   const handlePublishPost = async (e) => {
     e.preventDefault();
     if (!sessionUser?.id || (!postText.trim() && !postMediaFile)) return;
