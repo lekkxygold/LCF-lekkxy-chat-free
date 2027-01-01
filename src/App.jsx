@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from './supabaseClient';
 import LegalModal from './legal';
-import ReelMigrationTool from './ReelMigrationTool';
+
 import { Home, Clapperboard, UsersRound, MessageCircle, Wallet, Bell, UserRound, Settings, ShieldCheck, UserPlus, Search, MoreVertical, Download } from 'lucide-react';
 
 const CLOUDINARY_CLOUD_NAME = 'xis4bzwm';
@@ -2712,31 +2712,8 @@ const handleTogglePostLike = async (post) => {
       </div>
     );
   }
-const isMigrationPage =
-  new URLSearchParams(window.location.search).get('tool') === 'reel-migration';
-
-if (isLekkxygold && isMigrationPage) {
-  return <ReelMigrationTool />;
-}
   
-  console.log('Migration diagnostics:', {
-  signedIn: Boolean(sessionUser),
-  ownerIdConfigured: Boolean(LCF_OWNER_USER_ID),
-  ownerMatch: isLekkxygold,
-  migrationRequested:
-    new URLSearchParams(window.location.search).get('tool') === 'reel-migration',
-});
   
-  // Temporary owner-only migration screen. Open with ?tool=reel-migration.
-  // Access is gated by the existing Supabase Auth owner UUID check.
-  if (
-    sessionUser &&
-    isLekkxygold &&
-    new URLSearchParams(window.location.search).get('tool') === 'reel-migration'
-  ) {
-    return <ReelMigrationTool onExit={() => { window.location.href = window.location.pathname; }} />;
-  }
-
   if (!sessionUser) {
     return (
       <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-[#0b0f17] text-white flex items-center justify-center p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
