@@ -2895,6 +2895,50 @@ const handleSaveGroupSettings = async (e) => {
     }
   };
 
+    const handleAcceptGroupInvite = async () => {
+    if (!groupInvitePreview?.invite_token) {
+      alert('Invalid group invitation.');
+      return;
+    }
+
+    if (!sessionUser?.id) {
+      alert('Please log in or create an LCF account to join this group.');
+      return;
+    }
+
+    setLoadingGroupInvite(true);
+
+    try {
+      const { data, error } = await supabase.rpc('redeem_group_invite', {
+        p_invite_token: groupInvitePreview.invite_token,
+        p_invite_code: null,
+      });
+
+      if (error) throw error;
+
+      await loadGroupMembers();
+      await loadGroups();
+
+      setSelectedGroupId(data.group_id);
+      setActiveTab('groups');
+      setGroupInvitePreview(null);
+
+      const url = new URL(window.location.href);
+      url.searchParams.delete('groupInvite');
+      window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+
+      alert(
+        data.already_member
+          ? `You are already a member of ${data.group_name}.`
+          : `Welcome! You have joined ${data.group_name}.`
+      );
+    } catch (error) {
+      alert(`Could not join group: ${error.message}`);
+    } finally {
+      setLoadingGroupInvite(false);
+    }
+  };
+
   const handleRemoveGroupMember = async (memberRow) => {
     await supabase.from('group_members').delete().eq('id', memberRow.id);
     await loadGroupMembers();
