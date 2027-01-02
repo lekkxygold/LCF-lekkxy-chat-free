@@ -2602,49 +2602,94 @@ const submitComment = async (e) => {
     }
   };
 
-  const handleCreateGroup = async (e) => {
-    e.preventDefault();
-    if (!sessionUser?.id || !newGroupName.trim() || creatingGroup) return;
-    setCreatingGroup(true);
-    try {
-      let avatarUrl = null;
-      if (newGroupAvatarFile) {
-        const uploaded = await uploadToCloudinary(newGroupAvatarFile, 'image');
-        avatarUrl = uploaded?.secure_url || uploaded?.url;
-        if (!avatarUrl) throw new Error('The image upload did not return a usable URL.');
+  
+const handleCreateGroup = async (e) => {
+  e.preventDefault();
+
+  if (!sessionUser?.id || !newGroupName.trim() || creatingGroup) return;
+
+  setCreatingGroup(true);
+
+  try {
+    const groupId = createId('grp');
+
+    // Check the group name and description before uploading its avatar.
+    await moderateLCFContent(
+      'group_content',
+      `${newGroupName.trim()}\n${newGroupDesc.trim()}`,
+      groupId
+    );
+
+    let avatarUrl = null;
+
+    if (newGroupAvatarFile) {
+      const uploaded = await uploadToCloudinary(newGroupAvatarFile, 'image');
+      avatarUrl = uploaded?.secure_url || uploaded?.url;
+
+      if (!avatarUrl) {
+        throw new Error('The image upload did not return a usable URL.');
       }
-      const groupId = createId('grp');
-      const groupRecord = {
-        id: groupId,
-        name: newGroupName.trim(),
-        description: newGroupDesc.trim(),
-        avatar_url: avatarUrl,
-        privacy: newGroupPrivacy,
-        creator_id: sessionUser.id,
-        max_members: MAX_GROUP_MEMBERS,
-      };
-      const { data: savedGroup, error } = await supabase.from('groups').insert([groupRecord]).select('*').single();
-      if (error) throw new Error(`Supabase could not save the group (check groups.avatar_url and RLS): ${error.message}`);
-      const persistedGroup = savedGroup || groupRecord;
-      const { error: memberError } = await supabase.from('group_members').insert([
-        { id: createId('gm'), group_id: groupId, user_id: sessionUser.id, role: 'admin' },
-      ]);
-      if (memberError) throw memberError;
-      setGroups((prev) => [persistedGroup, ...prev.filter((g) => g.id !== groupId)]);
-      setNewGroupName('');
-      setNewGroupDesc('');
-      setNewGroupAvatarFile(null);
-      setNewGroupAvatarPreview('');
-      setSelectedGroupId(groupId);
-      await loadGroups();
-      await loadGroupMembers();
-      alert('Group created successfully!');
-    } catch (err) {
-      alert(`Failed to create group: ${err.message || err}`);
-    } finally {
-      setCreatingGroup(false);
     }
-  };
+
+    const groupRecord = {
+      id: groupId,
+      name: newGroupName.trim(),
+      description: newGroupDesc.trim(),
+      avatar_url: avatarUrl,
+      privacy: newGroupPrivacy,
+      creator_id: sessionUser.id,
+      max_members: MAX_GROUP_MEMBERS,
+    };
+
+    const { data: savedGroup, error } = await supabase
+      .from('groups')
+      .insert([groupRecord])
+      .select('*')
+      .single();
+
+    if (error) {
+      throw new Error(
+        `Supabase could not save the group (check groups.avatar_url and RLS): ${error.message}`
+      );
+    }
+
+    const persistedGroup = savedGroup || groupRecord;
+
+    const { error: memberError } = await supabase
+      .from('group_members')
+      .insert([
+        {
+          id: createId('gm'),
+          group_id: groupId,
+          user_id: sessionUser.id,
+          role: 'admin',
+        },
+      ]);
+
+    if (memberError) throw memberError;
+
+    setGroups((prev) => [
+      persistedGroup,
+      ...prev.filter((g) => g.id !== groupId),
+    ]);
+
+    setNewGroupName('');
+    setNewGroupDesc('');
+    setNewGroupAvatarFile(null);
+    setNewGroupAvatarPreview('');
+    setSelectedGroupId(groupId);
+
+    await loadGroups();
+    await loadGroupMembers();
+
+    alert('Group created successfully!');
+
+  } catch (err) {
+    alert(`Failed to create group: ${err.message || err}`);
+  } finally {
+    setCreatingGroup(false);
+  }
+};
 
   const handleSaveGroupSettings = async (e) => {
     e.preventDefault();
