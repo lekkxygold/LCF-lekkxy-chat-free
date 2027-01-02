@@ -26,3 +26,15 @@ export const supabase = createClient(
     }
   }
 );
+
+// TEMPORARY GUARDIAN TEST HELPER
+window.getLCFSession = async () => {
+  const { data, error } = await supabase.auth.getSession();
+
+  if (error) {
+    console.error(error);
+    return;
+  }
+
+  console.log(data.session?.access_token);
+};
