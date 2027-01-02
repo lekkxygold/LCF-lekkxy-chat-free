@@ -2456,30 +2456,54 @@ const handleUpdateReel = async (reelId, changes) => {
     setComments(Array.isArray(data) ? data : []);
   };
 
-  const submitComment = async (e) => {
-    e.preventDefault();
-    if (!sessionUser?.id || !commentTarget || !commentInput.trim()) return;
+  
+const submitComment = async (e) => {
+  e.preventDefault();
+
+  if (!sessionUser?.id || !commentTarget || !commentInput.trim()) return;
+
+  try {
+    const commentId = createId('cmt');
+
+    await moderateLCFContent(
+      'comment',
+      commentInput.trim(),
+      commentId
+    );
+
     const payload = {
-      id: createId('cmt'),
+      id: commentId,
       target_id: commentTarget.item.id,
       target_type: commentTarget.kind,
       user_id: sessionUser.id,
       author_name: myDisplayName,
       content: commentInput.trim(),
     };
-    const { error } = await supabase.from('comments').insert([payload]);
-    if (!error) {
-      setComments((prev) => [...prev, payload]);
-      setCommentInput('');
-      await notifyUserAndLekkxygold(
-        commentTarget.item.user_id,
-        'comment',
-        `${myDisplayName} commented on your ${commentTarget.kind}.`,
-        false,
-        commentTarget.item.id
-      );
+
+    const { error } = await supabase
+      .from('comments')
+      .insert([payload]);
+
+    if (error) {
+      alert(`Failed to publish comment: ${error.message}`);
+      return;
     }
-  };
+
+    setComments((prev) => [...prev, payload]);
+    setCommentInput('');
+
+    await notifyUserAndLekkxygold(
+      commentTarget.item.user_id,
+      'comment',
+      `${myDisplayName} commented on your ${commentTarget.kind}.`,
+      false,
+      commentTarget.item.id
+    );
+  } catch (err) {
+    alert(`Comment was not published: ${err.message}`);
+  }
+};
+
 
   const handleSendFriendRequest = async (targetUserId) => {
     if (!sessionUser?.id || targetUserId === sessionUser.id) return;
