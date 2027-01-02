@@ -4768,6 +4768,7 @@ const handleSendGroupMessage = async (e) => {
           <PrivateAccountSettings
             sessionUser={sessionUser}
             profile={myProfile}
+            privatePayout={privatePayout}
             isLekkxygold={isLekkxygold}
             points={myPoints}
             postCount={myPostCount}
