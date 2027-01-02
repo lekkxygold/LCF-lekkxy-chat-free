@@ -2015,7 +2015,36 @@ setProfilesById(map);
       .on('postgres_changes', { event: '*', schema: 'public', table: 'posts' }, () => loadPosts())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'post_likes' }, () => loadPostLikes())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'reels' }, () => loadReels())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, () => loadProfiles())
+     .on(
+  'postgres_changes',
+  { event: '*', schema: 'public', table: 'profiles' },
+  (payload) => {
+    const profile = payload.new;
+    const oldProfile = payload.old;
+
+    if (payload.eventType === 'DELETE') {
+      if (!oldProfile?.id) return;
+
+      setProfilesById((prev) => {
+        const updated = { ...prev };
+        delete updated[oldProfile.id];
+        return updated;
+      });
+
+      return;
+    }
+
+    if (!profile?.id) return;
+
+    setProfilesById((prev) => ({
+      ...prev,
+      [profile.id]: {
+        ...prev[profile.id],
+        ...profile,
+      },
+    }));
+  }
+)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'friendships' }, () =>
         loadFriendships(sessionUser.id)
       )
