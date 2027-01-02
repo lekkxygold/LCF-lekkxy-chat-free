@@ -888,11 +888,10 @@ const [accountName, setAccountName] = useState(privatePayout?.payout_account_nam
     setFullName(profile?.full_name || profile?.username || '');
     setUsername(profile?.username || '');
     setBio(profile?.bio || '');
-    setBankCode(profile?.payout_bank_code || '999992');
-    setAccountNumber(profile?.payout_account_number || '');
-    setAccountName(profile?.payout_account_name || '');
-  }, [profile]);
-
+    setBankCode(privatePayout?.payout_bank_code || '999992');
+setAccountNumber(privatePayout?.payout_account_number || '');
+   setAccountName(privatePayout?.payout_account_name || '');
+}, [profile, privatePayout]);
   if (!sessionUser?.id) return null;
 
   const ownerName = getDisplayName(profile, {
