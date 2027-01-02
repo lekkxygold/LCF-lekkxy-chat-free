@@ -1235,12 +1235,19 @@ const VoiceCalling = ({ sessionUser, profilesById, startTarget, onTargetConsumed
   const [muted, setMuted] = useState(false);
   const [callError, setCallError] = useState('');
   const [elapsed, setElapsed] = useState(0);
+
   const peerRef = useRef(null);
   const localStreamRef = useRef(null);
   const remoteAudioRef = useRef(null);
   const callRef = useRef(null);
+  const profilesByIdRef = useRef(profilesById);
+
   const seenSignalIdsRef = useRef(new Set());
   const processingAnswersRef = useRef(new Set());
+
+  useEffect(() => {
+    profilesByIdRef.current = profilesById;
+  }, [profilesById]);
 
   const sendSignal = async (callId, recipientId, signalType, payload = {}) => {
     const { error } = await supabase.from('lcf_call_signals').insert({
