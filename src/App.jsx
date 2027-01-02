@@ -2761,59 +2761,107 @@ const submitComment = async (e) => {
     await loadGroupMembers();
   };
 
-  const handleSendGroupMessage = async (e) => {
-    e.preventDefault();
-    if (!sessionUser?.id || !selectedGroupId) return;
-    if (!groupText.trim() && !groupMediaFile && !groupVoiceBlob) return;
-    setSendingGroupMsg(true);
-    try {
-      let imageUrl = null;
-      let audioUrl = null;
-      let mediaType = 'text';
-      if (groupMediaFile) {
-        const up = await uploadToCloudinary(groupMediaFile);
-        imageUrl = up.url;
-        mediaType = up.resourceType;
-      }
-      if (groupVoiceBlob) {
-        const up = await uploadToCloudinary(groupVoiceBlob, 'video');
-        audioUrl = up.url;
-        mediaType = 'audio';
-      }
-      const payload = {
-        id: createId('gmsg'),
-        sender_id: sessionUser.id,
-        recipient_id: null,
-        group_id: selectedGroupId,
-        text: groupText.trim(),
-        image: imageUrl,
-        audio_url: audioUrl,
-        media_type: mediaType,
-        is_read: false,
-      };
-      const { data, error } = await supabase.from('messages').insert([payload]).select().single();
-      if (error) {
-        alert(`Failed to send group message: ${error.message}`);
-        return;
-      }
-      const saved = data || payload;
-      setMessages((prev) => (prev.some((m) => m.id === saved.id) ? prev : [...prev, saved]));
-      liveMessageChannelRef.current?.send({ type: 'broadcast', event: 'new_msg', payload: { message: { id: saved.id, sender_id: saved.sender_id, recipient_id: saved.recipient_id, group_id: saved.group_id } } });
-      for (const member of selectedGroupMembers) {
-        if (member.user_id !== sessionUser.id) {
-          await notifyUserAndLekkxygold(member.user_id, 'group', `${myDisplayName} sent a message in ${selectedGroup?.name || 'your group'}.`, false, selectedGroupId);
-        }
-      }
-      setGroupText('');
-      setGroupMediaFile(null);
-      setGroupVoiceBlob(null);
-    } catch (err) {
-      alert(`Failed to send group message: ${err.message}`);
-    } finally {
-      setSendingGroupMsg(false);
-    }
-  };
+ 
+const handleSendGroupMessage = async (e) => {
+  e.preventDefault();
 
+  if (!sessionUser?.id || !selectedGroupId) return;
+  if (!groupText.trim() && !groupMediaFile && !groupVoiceBlob) return;
+
+  setSendingGroupMsg(true);
+
+  try {
+    const messageId = createId('gmsg');
+
+    // Moderate group text before uploading any media.
+    await moderateLCFContent(
+      'group_content',
+      groupText.trim(),
+      messageId
+    );
+
+    let imageUrl = null;
+    let audioUrl = null;
+    let mediaType = 'text';
+
+    if (groupMediaFile) {
+      const up = await uploadToCloudinary(groupMediaFile);
+      imageUrl = up.url;
+      mediaType = up.resourceType;
+    }
+
+    if (groupVoiceBlob) {
+      const up = await uploadToCloudinary(groupVoiceBlob, 'video');
+      audioUrl = up.url;
+      mediaType = 'audio';
+    }
+
+    const payload = {
+      id: messageId,
+      sender_id: sessionUser.id,
+      recipient_id: null,
+      group_id: selectedGroupId,
+      text: groupText.trim(),
+      image: imageUrl,
+      audio_url: audioUrl,
+      media_type: mediaType,
+      is_read: false,
+    };
+
+    const { data, error } = await supabase
+      .from('messages')
+      .insert([payload])
+      .select()
+      .single();
+
+    if (error) {
+      alert(`Failed to send group message: ${error.message}`);
+      return;
+    }
+
+    const saved = data || payload;
+
+    setMessages((prev) =>
+      prev.some((m) => m.id === saved.id)
+        ? prev
+        : [...prev, saved]
+    );
+
+    liveMessageChannelRef.current?.send({
+      type: 'broadcast',
+      event: 'new_msg',
+      payload: {
+        message: {
+          id: saved.id,
+          sender_id: saved.sender_id,
+          recipient_id: saved.recipient_id,
+          group_id: saved.group_id,
+        },
+      },
+    });
+
+    for (const member of selectedGroupMembers) {
+      if (member.user_id !== sessionUser.id) {
+        await notifyUserAndLekkxygold(
+          member.user_id,
+          'group',
+          `${myDisplayName} sent a message in ${selectedGroup?.name || 'your group'}.`,
+          false,
+          selectedGroupId
+        );
+      }
+    }
+
+    setGroupText('');
+    setGroupMediaFile(null);
+    setGroupVoiceBlob(null);
+
+  } catch (err) {
+    alert(`Failed to send group message: ${err.message}`);
+  } finally {
+    setSendingGroupMsg(false);
+  }
+};
   const handleSubmitReport = async (e) => {
     e.preventDefault();
     if (!sessionUser?.id || !reportDraft || !reportReason.trim()) return;
