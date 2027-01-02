@@ -859,6 +859,7 @@ const ChatComposer = ({
 const PrivateAccountSettings = ({
   sessionUser,
   profile,
+    privatePayout,
   isLekkxygold,
   points,
   postCount,
