@@ -26,19 +26,3 @@ export const supabase = createClient(
     }
   }
 );
-
-// TEMPORARY: Revoke exposed login sessions
-if (typeof window !== 'undefined') {
-  window.revokeLCFSessions = async () => {
-    const { error } = await supabase.auth.signOut({
-      scope: 'global'
-    });
-
-    if (error) {
-      console.error('Session revocation failed:', error.message);
-      return;
-    }
-
-    console.log('Sessions revoked. Please sign in again.');
-  };
-}
