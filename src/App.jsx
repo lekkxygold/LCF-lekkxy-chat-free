@@ -2012,6 +2012,7 @@ setProfilesById(map);
   useEffect(() => {
     if (!sessionUser?.id) return;
     ensureCurrentUserProfile(sessionUser).then(() => loadProfiles());
+    loadPrivatePayout();
     touchLastSeen(sessionUser.id);
     loadPosts();
     loadPostLikes();
