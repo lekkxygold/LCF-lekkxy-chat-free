@@ -866,7 +866,8 @@ const PrivateAccountSettings = ({
     full_name: sessionUser.user_metadata?.full_name,
   });
   const hasBadge = Boolean(profile?.is_verified || isLekkxygold);
-  const myRefCode = profile?.referral_code || sessionUser.id.slice(0, 8);
+ const myRefCode = profile?.referral_code || sessionUser.id.slice(0, 8);
+const myReferralLink = `${window.location.origin}/?ref=${encodeURIComponent(myRefCode)}`;
   const canRedeem = points >= REDEEM_POINTS_COST && (hasBadge || postCount >= 1);
 
   const handleResolveAccount = async () => {
