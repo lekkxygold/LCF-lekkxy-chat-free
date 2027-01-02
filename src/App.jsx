@@ -2198,43 +2198,68 @@ const clearPostMedia = () => {
   setPostMediaPreview('');
   if (postFileRef.current) postFileRef.current.value = '';
 };
-  const handlePublishPost = async (e) => {
-    e.preventDefault();
-    if (!sessionUser?.id || (!postText.trim() && !postMediaFile)) return;
-    setPublishingPost(true);
-    try {
-      let uploadedUrl = null;
-      if (postMediaFile) {
-        const uploaded = await uploadToCloudinary(postMediaFile);
-        uploadedUrl = uploaded.url;
-      }
-      const { error } = await supabase.from('posts').insert([
-        {
-          id: createId('post'),
-          user_id: sessionUser.id,
-          user_name: myDisplayName,
-          username: myProfile?.username || sessionUser.user_metadata?.username || null,
-          author_name: myDisplayName,
-          author_avatar: myProfile?.avatar_url || null,
-          content: postText.trim(),
-          image_url: uploadedUrl,
-        },
-      ]);
-      if (error) {
-        alert(`Failed to publish post: ${error.message}`);
-        return;
-      }
-      setPostText('');
-      clearPostMedia();
-      await supabase.rpc('claim_referral_bonus_if_eligible', { referee_id: sessionUser.id });
-      await loadPosts();
-      await loadProfiles();
-    } catch (err) {
-      alert(`Failed to publish post: ${err.message}`);
-    } finally {
-      setPublishingPost(false);
+ 
+const handlePublishPost = async (e) => {
+  e.preventDefault();
+
+  if (!sessionUser?.id || (!postText.trim() && !postMediaFile)) return;
+
+  setPublishingPost(true);
+
+  try {
+    // Generate the post ID before moderation.
+    const postId = createId('post');
+
+    // Check the post text before uploading any media.
+    await moderateLCFContent(
+      'post',
+      postText.trim(),
+      postId
+    );
+
+    // Upload media only after Guardian approves the text.
+    let uploadedUrl = null;
+
+    if (postMediaFile) {
+      const uploaded = await uploadToCloudinary(postMediaFile);
+      uploadedUrl = uploaded.url;
     }
-  };
+
+    // Publish the approved post.
+    const { error } = await supabase.from('posts').insert([
+      {
+        id: postId,
+        user_id: sessionUser.id,
+        user_name: myDisplayName,
+        username: myProfile?.username || sessionUser.user_metadata?.username || null,
+        author_name: myDisplayName,
+        author_avatar: myProfile?.avatar_url || null,
+        content: postText.trim(),
+        image_url: uploadedUrl,
+      },
+    ]);
+
+    if (error) {
+      alert(`Failed to publish post: ${error.message}`);
+      return;
+    }
+
+    setPostText('');
+    clearPostMedia();
+
+    await supabase.rpc('claim_referral_bonus_if_eligible', {
+      referee_id: sessionUser.id,
+    });
+
+    await loadPosts();
+    await loadProfiles();
+
+  } catch (err) {
+    alert(`Failed to publish post: ${err.message}`);
+  } finally {
+    setPublishingPost(false);
+  }
+};
 
   const handleDeletePost = async (postId) => {
     const { error } = await supabase.from('posts').delete().eq('id', postId);
