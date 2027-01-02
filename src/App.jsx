@@ -1898,11 +1898,24 @@ const [groupInviteError, setGroupInviteError] = useState('');
     }
   };
 
-  const touchLastSeen = async (uid) => {
-    if (!uid) return;
-    await supabase.from('profiles').update({ last_seen: new Date().toISOString() }).eq('id', uid);
-  };
+ const touchLastSeen = async (uid) => {
+  if (!uid) return;
 
+  const now = Date.now();
+  const lastTouch = Number(localStorage.getItem(`lcf_last_seen_${uid}`) || 0);
+
+  // Only update last_seen once every 5 minutes.
+  if (now - lastTouch < 5 * 60 * 1000) return;
+
+  const { error } = await supabase
+    .from('profiles')
+    .update({ last_seen: new Date(now).toISOString() })
+    .eq('id', uid);
+
+  if (!error) {
+    localStorage.setItem(`lcf_last_seen_${uid}`, String(now));
+  }
+};
   const handleEnablePush = async () => {
     if (!sessionUser?.id) return;
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
