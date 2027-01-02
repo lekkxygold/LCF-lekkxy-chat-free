@@ -2250,32 +2250,45 @@ setProfilesById(map);
     alert('Verified badge unlocked!');
   };
 
+ 
   const handleVerifyPayoutAccount = async (bankCode, accountNumber) => {
     if (!BANK_RESOLVE_ENDPOINT) {
       alert('Configure REACT_APP_BANK_RESOLVE_ENDPOINT (Paystack/Flutterwave server proxy) for auto-verification.');
       return null;
     }
+
     const res = await fetch(
       `${BANK_RESOLVE_ENDPOINT}?bank_code=${encodeURIComponent(bankCode)}&account_number=${encodeURIComponent(accountNumber)}`
     );
+
     if (!res.ok) {
       alert('Could not verify account name.');
       return null;
     }
+
     const payload = await res.json();
     const resolvedName = payload?.account_name || payload?.data?.account_name || '';
+
     if (resolvedName && sessionUser?.id) {
-      await supabase
-        .from('profiles')
-        .update({
+      const { error } = await supabase
+        .from('profile_private')
+        .upsert({
+          user_id: sessionUser.id,
           payout_bank_code: bankCode,
           payout_account_number: accountNumber,
           payout_account_name: resolvedName,
           payout_verified: true,
-        })
-        .eq('id', sessionUser.id);
-      await loadProfiles();
+          updated_at: new Date().toISOString(),
+        });
+
+      if (error) {
+        alert(`Could not save payout details: ${error.message}`);
+        return null;
+      }
+
+      await loadPrivatePayout();
     }
+
     return { accountName: resolvedName };
   };
 
