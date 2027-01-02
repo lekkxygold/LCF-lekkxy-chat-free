@@ -1451,7 +1451,7 @@ const VoiceCalling = ({ sessionUser, profilesById, startTarget, onTargetConsumed
       )
       .subscribe();
     return () => { supabase.removeChannel(channel); };
-  }, [sessionUser?.id, profilesById]);
+ }, [sessionUser?.id]);
 
   useEffect(() => {
     if (!startTarget) return;
