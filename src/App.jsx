@@ -681,37 +681,6 @@ const ReelsFeed = ({
               className="w-full rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-sm text-white"
             />
             
-{authMode === 'login' && (
-  <div className="flex justify-end">
-    <button
-      type="button"
-      onClick={async () => {
-        if (!email.trim()) {
-          alert('Enter your email address first.');
-          return;
-        }
-
-        try {
-          const { error } = await supabase.auth.resetPasswordForEmail(
-            email.trim(),
-            {
-              redirectTo: window.location.origin,
-            }
-          );
-
-          if (error) throw error;
-
-          alert('Password reset instructions have been sent to your email.');
-        } catch (error) {
-          alert(`Could not send reset email: ${error.message}`);
-        }
-      }}
-      className="text-xs text-amber-400 hover:text-amber-300 font-medium"
-    >
-      Forgot Password?
-    </button>
-  </div>
-)}
 
             <label className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950 px-3 py-3 text-sm text-white">
               <span><span className="block font-semibold">Allow Downloads</span><span className="block text-xs text-slate-400">Viewers can download your Reel with LCF creator watermark.</span></span>
