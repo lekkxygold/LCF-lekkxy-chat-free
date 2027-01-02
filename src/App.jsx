@@ -982,7 +982,7 @@ const myReferralLink = `${window.location.origin}/?ref=${encodeURIComponent(myRe
     </button>
   </div>
 </div>
-</>
+
 
 
       <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 space-y-4">
