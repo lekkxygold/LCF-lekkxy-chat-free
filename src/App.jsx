@@ -3716,9 +3716,66 @@ const handleSendGroupMessage = async (e) => {
                           Add Friend
                         </button>
                       </form>
-                    )}
+                    )}<div className="mb-5 rounded-xl border border-indigo-500/30 bg-indigo-500/5 p-4">
+  <h3 className="text-sm font-bold text-white mb-2">
+    Group Invitation Link
+  </h3>
+
+  <p className="text-xs text-slate-400 mb-3">
+    Generate a private link to invite people directly into this group.
+  </p>
+
+  <button
+    type="button"
+    onClick={handleCreateGroupInvite}
+    disabled={creatingGroupInvite}
+    className="w-full rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 px-4 py-2.5 text-sm font-semibold text-white"
+  >
+    {creatingGroupInvite ? 'Generating Link...' : 'Generate Invitation Link'}
+  </button>
+
+  {createdGroupInvite?.group_id === selectedGroupId && (
+    <div className="mt-4 space-y-3">
+      <input
+        type="text"
+        readOnly
+        value={createdGroupInvite.invite_link}
+        className="w-full rounded-lg bg-slate-900 border border-slate-700 p-3 text-xs text-white"
+      />
+
+      <div className="grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          onClick={() => {
+            navigator.clipboard.writeText(createdGroupInvite.invite_link);
+            alert('Invitation link copied!');
+          }}
+          className="rounded-lg bg-slate-700 hover:bg-slate-600 px-3 py-2 text-sm text-white"
+        >
+          Copy Link
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            const message = `Join my LCF group "${selectedGroup?.name}" using this invitation link: ${createdGroupInvite.invite_link}`;
+            window.open(
+              `https://wa.me/?text=${encodeURIComponent(message)}`,
+              '_blank',
+              'noopener,noreferrer'
+            );
+          }}
+          className="rounded-lg bg-green-600 hover:bg-green-500 px-3 py-2 text-sm font-semibold text-white"
+        >
+          Share on WhatsApp
+        </button>
+      </div>
+    </div>
+  )}
+</div>
 
                     {showGroupActivity && isGroupAdminOrMod && (
+                  
                       <div className="rounded-xl bg-slate-950 border border-slate-800 p-3 text-xs space-y-3">
                         <div className="font-semibold text-amber-400">Group Settings & Admin Controls ({groupMessages.length} msgs)</div>
                         <form onSubmit={handleSaveGroupSettings} className="space-y-2 border-b border-slate-800 pb-3">
