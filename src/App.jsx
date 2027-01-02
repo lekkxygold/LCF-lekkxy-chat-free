@@ -1758,20 +1758,21 @@ const [groupInviteError, setGroupInviteError] = useState('');
     }
   };
 
-  const loadProfiles = async () => {
- const { data, error } = await supabase
+const { data, error } = await supabase
   .from('profiles')
   .select(`
     id,
     full_name,
     username,
-    user_name,
     avatar_url,
+    cover_url,
+    verified,
     is_verified,
     last_seen,
     updated_at,
     bio,
     points,
+    lcf_points,
     referral_code,
     onboarding_groups_done
   `);
