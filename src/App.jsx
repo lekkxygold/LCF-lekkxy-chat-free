@@ -3645,6 +3645,88 @@ const handleSendGroupMessage = async (e) => {
           />
         )}
 
+     {(loadingGroupInvite || groupInviteError || groupInvitePreview) && (
+  <div className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div className="w-full max-w-md rounded-2xl border border-slate-700 bg-slate-900 p-6 shadow-2xl">
+
+      {loadingGroupInvite && (
+        <div className="py-10 text-center">
+          <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-indigo-500 mx-auto mb-4"></div>
+          <p className="text-white font-semibold">Loading group invitation...</p>
+        </div>
+      )}
+
+      {!loadingGroupInvite && groupInviteError && (
+        <div className="text-center py-6">
+          <h2 className="text-xl font-bold text-white mb-3">
+            Invitation Unavailable
+          </h2>
+          <p className="text-sm text-red-400 mb-5">
+            {groupInviteError}
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setGroupInviteError('');
+              const url = new URL(window.location.href);
+              url.searchParams.delete('groupInvite');
+              window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+            }}
+            className="rounded-lg bg-slate-700 px-5 py-2 text-white"
+          >
+            Close
+          </button>
+        </div>
+      )}
+
+      {!loadingGroupInvite && groupInvitePreview && (
+        <div className="text-center">
+          {groupInvitePreview.avatar_url ? (
+            <img
+              src={groupInvitePreview.avatar_url}
+              alt={groupInvitePreview.group_name}
+              className="w-24 h-24 rounded-2xl object-cover mx-auto mb-4"
+            />
+          ) : (
+            <div className="w-24 h-24 rounded-2xl bg-indigo-600 flex items-center justify-center text-3xl font-bold text-white mx-auto mb-4">
+              {groupInvitePreview.group_name?.charAt(0)?.toUpperCase() || 'G'}
+            </div>
+          )}
+
+          <h2 className="text-2xl font-bold text-white mb-2">
+            {groupInvitePreview.group_name}
+          </h2>
+
+          <p className="text-sm text-slate-400 mb-4">
+            {groupInvitePreview.description || 'Welcome to this LCF group.'}
+          </p>
+
+          <div className="text-xs text-slate-400 mb-6">
+            {groupInvitePreview.privacy === 'private'
+              ? 'Private LCF Group'
+              : 'Public LCF Group'}
+          </div>
+
+          {sessionUser?.id ? (
+            <button
+              type="button"
+              onClick={handleAcceptGroupInvite}
+              disabled={loadingGroupInvite}
+              className="w-full rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 px-5 py-3 font-bold text-white"
+            >
+              {loadingGroupInvite ? 'Joining Group...' : 'Accept Invitation & Join'}
+            </button>
+          ) : (
+            <p className="text-sm text-amber-400">
+              Please log in or create an LCF account to join this group.
+            </p>
+          )}
+        </div>
+      )}
+
+    </div>
+  </div>
+)}   
         {activeTab === 'groups' && (
           <div className="lcf-chat-panel grid grid-cols-1 md:grid-cols-3 gap-0 min-h-[540px] md:min-h-[620px]">
             <div className={`lcf-chat-list space-y-3 border-b md:border-b-0 md:border-r border-slate-800/90 p-3 md:p-4 pb-4 md:pb-4 ${selectedGroupId ? 'hidden md:block' : 'block'}`}>
