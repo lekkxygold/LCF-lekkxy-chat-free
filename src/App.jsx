@@ -1483,6 +1483,17 @@ export default function App() {
   const [password, setPassword] = useState('');
   const [signupName, setSignupName] = useState('');
   const [referralInput, setReferralInput] = useState('');
+        
+useEffect(() => {
+  const params = new URLSearchParams(window.location.search);
+  const refCode = params.get('ref');
+
+  if (refCode) {
+    setReferralInput(refCode.trim());
+    setAuthMode('signup');
+  }
+}, []);
+
   const [authError, setAuthError] = useState('');
 
   const [legalDoc, setLegalDoc] = useState(null);
