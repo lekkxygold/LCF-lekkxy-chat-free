@@ -50,3 +50,25 @@ if (typeof window !== 'undefined') {
   };
 }
 
+
+if (typeof window !== 'undefined') {
+  window.testLCFGuardianText = async (text) => {
+    const { data, error } = await supabase.functions.invoke(
+      'lcf-guardian',
+      {
+        body: {
+          content_type: 'post',
+          text
+        }
+      }
+    );
+
+    if (error) {
+      console.error('Guardian test failed:', error);
+      return;
+    }
+
+    console.log('Guardian decision:', data);
+    return data;
+  };
+}
