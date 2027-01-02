@@ -1398,7 +1398,7 @@ const VoiceCalling = ({ sessionUser, profilesById, startTarget, onTargetConsumed
         async ({ new: signal }) => {
           if (!signal?.id || seenSignalIdsRef.current.has(signal.id)) return;
           seenSignalIdsRef.current.add(signal.id);
-          const sender = profilesById[signal.sender_id];
+         const sender = profilesByIdRef.current?.[signal.sender_id];
           if (signal.signal_type === 'offer') {
             if (callRef.current) {
               try { await sendSignal(signal.call_id, signal.sender_id, 'busy'); } catch (_) {}
