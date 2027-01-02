@@ -2691,52 +2691,93 @@ const handleCreateGroup = async (e) => {
   }
 };
 
-  const handleSaveGroupSettings = async (e) => {
-    e.preventDefault();
-    if (!selectedGroup?.id || !isGroupAdminOrMod) return;
-    if (!groupEditName.trim()) { alert('Enter a group name.'); return; }
-    setSavingGroupSettings(true);
-    try {
-      let avatarUrl = selectedGroup.avatar_url || null;
-      if (groupEditAvatarFile) {
-        const uploaded = await uploadToCloudinary(groupEditAvatarFile, 'image');
-        avatarUrl = uploaded?.secure_url || uploaded?.url;
-        if (!avatarUrl) throw new Error('The image upload did not return a usable URL.');
+  
+const handleSaveGroupSettings = async (e) => {
+  e.preventDefault();
+
+  if (!selectedGroup?.id || !isGroupAdminOrMod) return;
+
+  if (!groupEditName.trim()) {
+    alert('Enter a group name.');
+    return;
+  }
+
+  setSavingGroupSettings(true);
+
+  try {
+    await moderateLCFContent(
+      'group_content',
+      `${groupEditName.trim()}\n${groupEditDescription.trim()}`,
+      selectedGroup.id
+    );
+
+    let avatarUrl = selectedGroup.avatar_url || null;
+
+    if (groupEditAvatarFile) {
+      const uploaded = await uploadToCloudinary(groupEditAvatarFile, 'image');
+      avatarUrl = uploaded?.secure_url || uploaded?.url;
+
+      if (!avatarUrl) {
+        throw new Error('The image upload did not return a usable URL.');
       }
-      const updates = { name: groupEditName.trim(), description: groupEditDescription.trim(), avatar_url: avatarUrl };
-      // Do not require PostgREST to return exactly one row: an UPDATE can succeed
-      // while the SELECT representation is hidden by the table's SELECT policy.
-      const { data: savedGroup, error } = await supabase
+    }
+
+    const updates = {
+      name: groupEditName.trim(),
+      description: groupEditDescription.trim(),
+      avatar_url: avatarUrl,
+    };
+
+    const { data: savedGroup, error } = await supabase
+      .from('groups')
+      .update(updates)
+      .eq('id', selectedGroup.id)
+      .select('*')
+      .maybeSingle();
+
+    if (error) {
+      throw new Error(`Supabase could not save group changes: ${error.message}`);
+    }
+
+    if (!savedGroup) {
+      const { data: visibleGroup, error: verifyError } = await supabase
         .from('groups')
-        .update(updates)
+        .select('id, name, description, avatar_url')
         .eq('id', selectedGroup.id)
-        .select('*')
         .maybeSingle();
-      if (error) throw new Error(`Supabase could not save group changes: ${error.message}`);
-      if (!savedGroup) {
-        // No returned row can mean the update matched no visible row, or that
-        // RLS permits UPDATE but prevents SELECT. Keep the UI honest and ask
-        // for the group policies/row ownership to be checked.
-        const { data: visibleGroup, error: verifyError } = await supabase
-          .from('groups')
-          .select('id, name, description, avatar_url')
-          .eq('id', selectedGroup.id)
-          .maybeSingle();
-        if (verifyError || !visibleGroup) {
-          throw new Error('Supabase returned no updated group row. Check that this group exists, that your account is its admin/owner, and that the groups SELECT and UPDATE RLS policies allow this account.');
-        }
+
+      if (verifyError || !visibleGroup) {
+        throw new Error(
+          'Supabase returned no updated group row. Check that this group exists, that your account is its admin/owner, and that the groups SELECT and UPDATE RLS policies allow this account.'
+        );
       }
-      const updatedGroup = savedGroup || { ...selectedGroup, ...updates };
-      setGroups((prev) => prev.map((g) => g.id === selectedGroup.id ? { ...g, ...updatedGroup } : g));
-      setGroupEditAvatarFile(null);
-      setGroupEditAvatarPreview('');
-      await loadGroups();
-      setGroupPhotoToast(groupEditAvatarFile ? 'Group photo updated!' : 'Group settings updated!');
-      window.setTimeout(() => setGroupPhotoToast(''), 3200);
-    } catch (err) {
-      alert(`Could not update group settings: ${err.message || err}`);
-    } finally { setSavingGroupSettings(false); }
-  };
+    }
+
+    const updatedGroup = savedGroup || { ...selectedGroup, ...updates };
+
+    setGroups((prev) =>
+      prev.map((g) =>
+        g.id === selectedGroup.id ? { ...g, ...updatedGroup } : g
+      )
+    );
+
+    setGroupEditAvatarFile(null);
+    setGroupEditAvatarPreview('');
+
+    await loadGroups();
+
+    setGroupPhotoToast(
+      groupEditAvatarFile ? 'Group photo updated!' : 'Group settings updated!'
+    );
+
+    window.setTimeout(() => setGroupPhotoToast(''), 3200);
+
+  } catch (err) {
+    alert(`Could not update group settings: ${err.message || err}`);
+  } finally {
+    setSavingGroupSettings(false);
+  }
+};
 
   const handleJoinGroup = async (group) => {
     if (!sessionUser?.id) return;
