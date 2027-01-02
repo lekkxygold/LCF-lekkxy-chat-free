@@ -1814,7 +1814,25 @@ setProfilesById(map);
       .order('created_at', { ascending: false });
     if (!error && Array.isArray(data)) setPosts(data);
   };
+  const loadPrivatePayout = async () => {
+    if (!sessionUser?.id) {
+      setPrivatePayout(null);
+      return;
+    }
 
+    const { data, error } = await supabase
+      .from('profile_private')
+      .select('payout_bank_code, payout_account_number, payout_account_name, payout_verified')
+      .eq('user_id', sessionUser.id)
+      .maybeSingle();
+
+    if (error) {
+      console.error('Could not load private payout details:', error);
+      return;
+    }
+
+    setPrivatePayout(data || null);
+  };
   const loadPostLikes = async () => {
     const { data, error } = await supabase.from('post_likes').select('*');
     if (!error && Array.isArray(data)) setPostLikes(data);
