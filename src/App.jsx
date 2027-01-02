@@ -878,9 +878,9 @@ const PrivateAccountSettings = ({
   const [fullName, setFullName] = useState(profile?.full_name || profile?.username || '');
   const [username, setUsername] = useState(profile?.username || '');
   const [bio, setBio] = useState(profile?.bio || '');
-  const [bankCode, setBankCode] = useState(profile?.payout_bank_code || '999992');
-  const [accountNumber, setAccountNumber] = useState(profile?.payout_account_number || '');
-  const [accountName, setAccountName] = useState(profile?.payout_account_name || '');
+  const [bankCode, setBankCode] = useState(privatePayout?.payout_bank_code || '999992');
+const [accountNumber, setAccountNumber] = useState(privatePayout?.payout_account_number || '');
+const [accountName, setAccountName] = useState(privatePayout?.payout_account_name || '');
   const [resolvingBank, setResolvingBank] = useState(false);
   const [saving, setSaving] = useState(false);
 
