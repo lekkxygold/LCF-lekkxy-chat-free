@@ -1514,7 +1514,13 @@ export default function App() {
   const [savingGroupSettings, setSavingGroupSettings] = useState(false);
   const [groupPhotoToast, setGroupPhotoToast] = useState('');
   const [inviteFriendId, setInviteFriendId] = useState('');
+  
+const [createdGroupInvite, setCreatedGroupInvite] = useState(null);
+const [creatingGroupInvite, setCreatingGroupInvite] = useState(false);
 
+const [groupInvitePreview, setGroupInvitePreview] = useState(null);
+const [loadingGroupInvite, setLoadingGroupInvite] = useState(false);
+const [groupInviteError, setGroupInviteError] = useState('');
   const [commentTarget, setCommentTarget] = useState(null);
   const [comments, setComments] = useState([]);
   const [commentInput, setCommentInput] = useState('');
