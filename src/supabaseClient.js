@@ -26,3 +26,27 @@ export const supabase = createClient(
     }
   }
 );
+
+
+if (typeof window !== 'undefined') {
+  window.testLCFGuardian = async () => {
+    const { data, error } = await supabase.functions.invoke(
+      'lcf-guardian',
+      {
+        body: {
+          content_type: 'post',
+          text: 'Hello everyone! Welcome to LCF Hub.'
+        }
+      }
+    );
+
+    if (error) {
+      console.error('Guardian test failed:', error);
+      return;
+    }
+
+    console.log('Guardian test result:', data);
+    return data;
+  };
+}
+
