@@ -1807,7 +1807,6 @@ const loadProfiles = async () => {
 
     setProfilesById(map);
   };
-setProfilesById(map);
   const loadPosts = async () => {
     // Fetch the complete row to support posts created by older app versions
     // whose media/content columns may differ from the current composer.
