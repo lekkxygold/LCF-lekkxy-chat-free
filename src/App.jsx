@@ -2287,89 +2287,119 @@ const handlePublishPost = async (e) => {
     }
   };
 
-  const handleUploadReel = async (file, caption, allowDownloads = true) => {
-    if (!sessionUser?.id || !file) return;
+  
+const handleUploadReel = async (file, caption, allowDownloads = true) => {
+  if (!sessionUser?.id || !file) return;
 
-    // Reject oversized or unsupported files before sending anything to Cloudinary.
-    const MAX_REEL_BYTES = 50 * 1024 * 1024;
-    const MAX_REEL_SECONDS = 90;
-    const allowedMimeTypes = ['video/mp4', 'video/webm'];
-    const fileExtension = (file.name || '').split('.').pop()?.toLowerCase();
-    const allowedExtensions = ['mp4', 'webm'];
-    if (file.size > MAX_REEL_BYTES) {
-      alert('This Reel is too large. Please choose a video that is 50 MB or smaller.');
-      return;
-    }
-    if (!(allowedMimeTypes.includes(file.type) || (!file.type && allowedExtensions.includes(fileExtension)))) {
-      alert('Unsupported video format. Please upload an MP4 or WebM video.');
+  // Reject oversized or unsupported files before sending anything to Cloudinary.
+  const MAX_REEL_BYTES = 50 * 1024 * 1024;
+  const MAX_REEL_SECONDS = 90;
+  const allowedMimeTypes = ['video/mp4', 'video/webm'];
+  const fileExtension = (file.name || '').split('.').pop()?.toLowerCase();
+  const allowedExtensions = ['mp4', 'webm'];
+
+  if (file.size > MAX_REEL_BYTES) {
+    alert('This Reel is too large. Please choose a video that is 50 MB or smaller.');
+    return;
+  }
+
+  if (
+    !(allowedMimeTypes.includes(file.type) ||
+      (!file.type && allowedExtensions.includes(fileExtension)))
+  ) {
+    alert('Unsupported video format. Please upload an MP4 or WebM video.');
+    return;
+  }
+
+  // Read video metadata locally so duration is checked before upload.
+  let duration;
+
+  try {
+    duration = await new Promise((resolve, reject) => {
+      const previewUrl = URL.createObjectURL(file);
+      const video = document.createElement('video');
+
+      const cleanup = () => {
+        URL.revokeObjectURL(previewUrl);
+        video.removeAttribute('src');
+        video.load();
+      };
+
+      video.preload = 'metadata';
+
+      video.onloadedmetadata = () => {
+        const seconds = video.duration;
+        cleanup();
+        resolve(seconds);
+      };
+
+      video.onerror = () => {
+        cleanup();
+        reject(
+          new Error('The video could not be read. Please choose a valid MP4 or WebM file.')
+        );
+      };
+
+      video.src = previewUrl;
+    });
+  } catch (err) {
+    alert(err.message || 'Could not validate this video.');
+    return;
+  }
+
+  if (!Number.isFinite(duration) || duration <= 0) {
+    alert('This video has an invalid duration. Please choose another video.');
+    return;
+  }
+
+  if (duration > MAX_REEL_SECONDS) {
+    alert('Reels can be up to 90 seconds long. Please trim this video and try again.');
+    return;
+  }
+
+  setUploadingReel(true);
+
+  try {
+    // Generate the Reel ID and moderate its caption before uploading.
+    const reelId = createId('reel');
+
+    await moderateLCFContent(
+      'reel',
+      caption || '',
+      reelId
+    );
+
+    // Upload only after Guardian approves the caption.
+    const uploaded = await uploadToCloudinary(file, 'video');
+    const streamedUrl = toCloudinary720p(uploaded.url);
+
+    const { error } = await supabase.from('reels').insert([
+      {
+        id: reelId,
+        user_id: sessionUser.id,
+        user: myDisplayName,
+        caption: caption || '',
+        url: streamedUrl,
+        isvideo: true,
+        likes_count: 0,
+        comments_count: 0,
+        allow_downloads: allowDownloads !== false,
+      },
+    ]);
+
+    if (error) {
+      alert(`Failed to publish reel: ${error.message}`);
       return;
     }
 
-    // Read video metadata locally so duration is checked before upload.
-    let duration;
-    try {
-      duration = await new Promise((resolve, reject) => {
-        const previewUrl = URL.createObjectURL(file);
-        const video = document.createElement('video');
-        const cleanup = () => {
-          URL.revokeObjectURL(previewUrl);
-          video.removeAttribute('src');
-          video.load();
-        };
-        video.preload = 'metadata';
-        video.onloadedmetadata = () => {
-          const seconds = video.duration;
-          cleanup();
-          resolve(seconds);
-        };
-        video.onerror = () => {
-          cleanup();
-          reject(new Error('The video could not be read. Please choose a valid MP4 or WebM file.'));
-        };
-        video.src = previewUrl;
-      });
-    } catch (err) {
-      alert(err.message || 'Could not validate this video.');
-      return;
-    }
-    if (!Number.isFinite(duration) || duration <= 0) {
-      alert('This video has an invalid duration. Please choose another video.');
-      return;
-    }
-    if (duration > MAX_REEL_SECONDS) {
-      alert('Reels can be up to 90 seconds long. Please trim this video and try again.');
-      return;
-    }
+    await loadReels();
 
-    setUploadingReel(true);
-    try {
-      const uploaded = await uploadToCloudinary(file, 'video');
-      const streamedUrl = toCloudinary720p(uploaded.url);
-      const { error } = await supabase.from('reels').insert([
-        {
-          id: createId('reel'),
-          user_id: sessionUser.id,
-          user: myDisplayName,
-          caption: caption || '',
-          url: streamedUrl,
-          isvideo: true,
-          likes_count: 0,
-          comments_count: 0,
-          allow_downloads: allowDownloads !== false,
-        },
-      ]);
-      if (error) {
-        alert(`Failed to publish reel: ${error.message}`);
-        return;
-      }
-      await loadReels();
-    } catch (err) {
-      alert(`Reel upload failed: ${err.message}`);
-    } finally {
-      setUploadingReel(false);
-    }
-  };
-
+  } catch (err) {
+    alert(`Reel upload failed: ${err.message}`);
+  } finally {
+    setUploadingReel(false);
+  }
+};
   const handleUpdateReel = async (reelId, changes) => {
     if (!sessionUser?.id) return;
     const { data, error } = await supabase.from('reels').update({
