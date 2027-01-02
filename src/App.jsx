@@ -2400,18 +2400,44 @@ const handleUploadReel = async (file, caption, allowDownloads = true) => {
     setUploadingReel(false);
   }
 };
-  const handleUpdateReel = async (reelId, changes) => {
-    if (!sessionUser?.id) return;
-    const { data, error } = await supabase.from('reels').update({
-      caption: changes.caption,
-      allow_downloads: changes.allow_downloads !== false,
-    }).eq('id', reelId).eq('user_id', sessionUser.id).select('*').single();
+
+const handleUpdateReel = async (reelId, changes) => {
+  if (!sessionUser?.id) return;
+
+  try {
+    // Moderate the new caption before saving changes.
+    await moderateLCFContent(
+      'reel',
+      changes.caption || '',
+      reelId
+    );
+
+    const { data, error } = await supabase
+      .from('reels')
+      .update({
+        caption: changes.caption,
+        allow_downloads: changes.allow_downloads !== false,
+      })
+      .eq('id', reelId)
+      .eq('user_id', sessionUser.id)
+      .select('*')
+      .single();
+
     if (error) {
       alert(`Could not update Reel: ${error.message}`);
       return;
     }
-    setReels((prev) => prev.map((item) => item.id === reelId ? { ...item, ...data } : item));
-  };
+
+    setReels((prev) =>
+      prev.map((item) =>
+        item.id === reelId ? { ...item, ...data } : item
+      )
+    );
+  } catch (err) {
+    alert(`Could not update Reel: ${err.message}`);
+  }
+};
+
 
   const handleLikeReel = async (reel) => {
     const nextCount = (reel.likes_count || 0) + 1;
