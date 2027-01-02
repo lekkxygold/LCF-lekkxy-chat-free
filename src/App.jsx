@@ -1521,6 +1521,36 @@ const [creatingGroupInvite, setCreatingGroupInvite] = useState(false);
 const [groupInvitePreview, setGroupInvitePreview] = useState(null);
 const [loadingGroupInvite, setLoadingGroupInvite] = useState(false);
 const [groupInviteError, setGroupInviteError] = useState('');
+    useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const inviteToken = params.get('groupInvite');
+
+    if (!inviteToken) return;
+
+    const loadInvitation = async () => {
+      setLoadingGroupInvite(true);
+      setGroupInviteError('');
+
+      try {
+        const { data, error } = await supabase.rpc('preview_group_invite', {
+          p_invite_token: inviteToken,
+        });
+
+        if (error) throw error;
+
+        setGroupInvitePreview({
+          ...data,
+          invite_token: inviteToken,
+        });
+      } catch (error) {
+        setGroupInviteError(error.message || 'Invalid invitation link.');
+      } finally {
+        setLoadingGroupInvite(false);
+      }
+    };
+
+    loadInvitation();
+  }, []);
   const [commentTarget, setCommentTarget] = useState(null);
   const [comments, setComments] = useState([]);
   const [commentInput, setCommentInput] = useState('');
