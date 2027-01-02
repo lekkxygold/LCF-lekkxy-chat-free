@@ -1752,16 +1752,50 @@ const [groupInviteError, setGroupInviteError] = useState('');
   };
 
   const loadProfiles = async () => {
-    const { data, error } = await supabase.from('profiles').select('*');
-    if (!error && Array.isArray(data)) {
-      const map = {};
-      data.forEach((p) => {
-        if (p?.id) map[p.id] = p;
-      });
-      setProfilesById(map);
-    }
-  };
+ const { data, error } = await supabase
+  .from('profiles')
+  .select(`
+    id,
+    full_name,
+    username,
+    user_name,
+    avatar_url,
+    is_verified,
+    last_seen,
+    updated_at,
+    bio,
+    points,
+    referral_code,
+    onboarding_groups_done
+  `);
 
+if (error || !Array.isArray(data)) {
+  console.error('Could not load profiles:', error);
+  return;
+}
+
+const map = {};
+data.forEach((p) => {
+  if (p?.id) map[p.id] = p;
+});
+
+// Load private payout details only for the signed-in user.
+if (sessionUser?.id) {
+  const { data: privateProfile, error: privateError } = await supabase
+    .from('profiles')
+    .select('id, payout_bank_code, payout_account_number, payout_account_name')
+    .eq('id', sessionUser.id)
+    .maybeSingle();
+
+  if (!privateError && privateProfile?.id) {
+    map[privateProfile.id] = {
+      ...map[privateProfile.id],
+      ...privateProfile,
+    };
+  }
+}
+
+setProfilesById(map);
   const loadPosts = async () => {
     // Fetch the complete row to support posts created by older app versions
     // whose media/content columns may differ from the current composer.
