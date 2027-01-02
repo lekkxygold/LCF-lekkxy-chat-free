@@ -2833,6 +2833,38 @@ const handleSaveGroupSettings = async (e) => {
     await loadGroupMembers();
   };
 
+    const handleCreateGroupInvite = async () => {
+    if (!selectedGroupId) {
+      alert('Select a group first.');
+      return;
+    }
+
+    setCreatingGroupInvite(true);
+
+    try {
+      const { data, error } = await supabase.rpc('create_group_invite', {
+        p_group_id: selectedGroupId,
+        p_expires_in_days: 30,
+        p_max_uses: null,
+      });
+
+      if (error) throw error;
+
+      const inviteLink =
+        `${window.location.origin}/?groupInvite=${encodeURIComponent(data.invite_token)}`;
+
+      setCreatedGroupInvite({
+        ...data,
+        invite_link: inviteLink,
+      });
+
+    } catch (error) {
+      alert(`Could not create invitation: ${error.message}`);
+    } finally {
+      setCreatingGroupInvite(false);
+    }
+  };
+
   const handleRemoveGroupMember = async (memberRow) => {
     await supabase.from('group_members').delete().eq('id', memberRow.id);
     await loadGroupMembers();
