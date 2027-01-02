@@ -934,11 +934,56 @@ const myReferralLink = `${window.location.origin}/?ref=${encodeURIComponent(myRe
 
       {activeTab === 'wallet' && <>
         <CashoutProgressCard points={points} postCount={postCount} isVerified={hasBadge} />
-        <div className="rounded-2xl border border-amber-400/30 bg-gradient-to-br from-slate-800 via-slate-900 to-amber-950/40 p-4 flex items-center justify-between gap-3">
-          <div><div className="text-xs text-slate-400">Invite &amp; Earn</div><div className="text-sm font-bold text-amber-300">+{REFERRAL_POINTS} PTS per successful referral</div><div className="text-xs text-slate-300 font-mono mt-1">{myRefCode}</div></div>
-          <button type="button" onClick={() => { navigator.clipboard?.writeText(myRefCode); alert('Referral code copied!'); }} className="rounded-xl bg-amber-400 px-3 py-2 text-xs font-bold text-slate-950">Copy Code</button>
-        </div>
-      </>}
+        
+<div className="rounded-2xl border border-amber-400/30 bg-gradient-to-br from-slate-800 via-slate-900 to-amber-950/40 p-4 space-y-3">
+  <div>
+    <div className="text-xs text-slate-400">Invite &amp; Earn</div>
+    <div className="text-sm font-bold text-amber-300">+{REFERRAL_POINTS} PTS per successful referral</div>
+    <div className="text-xs text-slate-300 font-mono mt-1">Referral Code: {myRefCode}</div>
+  </div>
+
+  <div className="rounded-xl bg-slate-950/80 border border-slate-700 p-3">
+    <div className="text-[10px] text-slate-400 mb-1">Your Personal Referral Link</div>
+    <div className="text-xs text-amber-200 break-all">{myReferralLink}</div>
+  </div>
+
+  <div className="flex flex-wrap gap-2">
+    <button
+      type="button"
+      onClick={() => {
+        navigator.clipboard?.writeText(myRefCode);
+        alert('Referral code copied!');
+      }}
+      className="rounded-xl bg-slate-700 text-white px-3 py-2 text-xs font-bold"
+    >
+      Copy Code
+    </button>
+
+    <button
+      type="button"
+      onClick={() => {
+        navigator.clipboard?.writeText(myReferralLink);
+        alert('Referral link copied!');
+      }}
+      className="rounded-xl bg-amber-400 px-3 py-2 text-xs font-bold text-slate-950"
+    >
+      Copy Link
+    </button>
+
+    <button
+      type="button"
+      onClick={() => {
+        const message = `Join me on LCF! Register using my referral link: ${myReferralLink}`;
+        window.open(`https://wa.me/?text=${encodeURIComponent(message)}`, '_blank');
+      }}
+      className="rounded-xl bg-emerald-500 text-white px-3 py-2 text-xs font-bold"
+    >
+      Share on WhatsApp
+    </button>
+  </div>
+</div>
+</>
+
 
       <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
