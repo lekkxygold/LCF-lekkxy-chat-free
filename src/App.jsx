@@ -3306,6 +3306,35 @@ const handleSendGroupMessage = async (e) => {
             placeholder="Password"
             className="w-full rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-sm text-white"
           />
+          
+{authMode === 'login' && (
+  <div className="flex justify-end">
+    <button
+      type="button"
+      onClick={async () => {
+        if (!email.trim()) {
+          alert('Enter your email address first.');
+          return;
+        }
+
+        const { error } = await supabase.auth.resetPasswordForEmail(
+          email.trim(),
+          { redirectTo: `${window.location.origin}/` }
+        );
+
+        if (error) {
+          alert(`Password reset failed: ${error.message}`);
+        } else {
+          alert('Password reset instructions have been sent to your email.');
+        }
+      }}
+      className="text-xs text-amber-400 hover:text-amber-300 font-medium"
+    >
+      Forgot Password?
+    </button>
+  </div>
+)}
+
           {authError && <div className="text-xs text-rose-400">{authError}</div>}
           <button
             type="submit"
