@@ -1544,6 +1544,7 @@ useEffect(() => {
   const [directoryQuery, setDirectoryQuery] = useState('');
   const [viewingProfileId, setViewingProfileId] = useState('');
   const [profilesById, setProfilesById] = useState({});
+  const [privatePayout, setPrivatePayout] = useState(null);
   const [posts, setPosts] = useState([]);
   const [postLikes, setPostLikes] = useState([]);
   const [reels, setReels] = useState([]);
