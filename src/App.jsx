@@ -198,6 +198,58 @@ const uploadToCloudinary = async (fileOrBlob, forcedType = null) => {
     resourceType: data.resource_type,
   };
 };
+
+
+const moderateLCFContent = async (contentType, text, contentId = null) => {
+  const cleanText = String(text || '').trim();
+
+  if (!cleanText) {
+    return { decision: 'approved', skipped: true };
+  }
+
+  const { data, error } = await supabase.functions.invoke(
+    'lcf-guardian',
+    {
+      body: {
+        content_type: contentType,
+        text: cleanText,
+        content_id: contentId,
+      },
+    }
+  );
+
+  if (error) {
+    console.error('LCF Guardian request failed:', error);
+    throw new Error(
+      'Content moderation is unavailable. Please try again.'
+    );
+  }
+
+  if (!data || data.success === false || !data.decision) {
+    throw new Error(
+      'LCF Guardian could not verify this content. Please try again.'
+    );
+  }
+
+  if (data.decision === 'blocked') {
+    throw new Error(
+      'This content cannot be published because it violates LCF Hub guidelines.'
+    );
+  }
+
+  if (data.decision === 'review') {
+    throw new Error(
+      'This content requires moderator review before publication.'
+    );
+  }
+
+  if (data.decision !== 'approved') {
+    throw new Error('Content moderation did not approve this submission.');
+  }
+
+  return data;
+};
+
 const VerifiedBadge = () => (
   <span
     title="Verified"
