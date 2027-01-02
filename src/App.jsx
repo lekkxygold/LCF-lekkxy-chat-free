@@ -1759,51 +1759,54 @@ const [groupInviteError, setGroupInviteError] = useState('');
     }
   };
 
-const { data, error } = await supabase
-  .from('profiles')
-  .select(`
-    id,
-    full_name,
-    username,
-    avatar_url,
-    cover_url,
-    verified,
-    is_verified,
-    last_seen,
-    updated_at,
-    bio,
-    points,
-    lcf_points,
-    referral_code,
-    onboarding_groups_done
-  `);
+const loadProfiles = async () => {
+    const { data, error } = await supabase
+      .from('profiles')
+      .select(`
+        id,
+        full_name,
+        username,
+        avatar_url,
+        cover_url,
+        verified,
+        is_verified,
+        last_seen,
+        updated_at,
+        bio,
+        points,
+        lcf_points,
+        referral_code,
+        onboarding_groups_done
+      `);
 
-if (error || !Array.isArray(data)) {
-  console.error('Could not load profiles:', error);
-  return;
-}
+    if (error || !Array.isArray(data)) {
+      console.error('Could not load profiles:', error);
+      return;
+    }
 
-const map = {};
-data.forEach((p) => {
-  if (p?.id) map[p.id] = p;
-});
+    const map = {};
+    data.forEach((p) => {
+      if (p?.id) map[p.id] = p;
+    });
 
-// Load private payout details only for the signed-in user.
-if (sessionUser?.id) {
-  const { data: privateProfile, error: privateError } = await supabase
-    .from('profiles')
-    .select('id, payout_bank_code, payout_account_number, payout_account_name')
-    .eq('id', sessionUser.id)
-    .maybeSingle();
+    // Load private payout details only for the signed-in user.
+    if (sessionUser?.id) {
+      const { data: privateProfile, error: privateError } = await supabase
+        .from('profiles')
+        .select('id, payout_bank_code, payout_account_number, payout_account_name')
+        .eq('id', sessionUser.id)
+        .maybeSingle();
 
-  if (!privateError && privateProfile?.id) {
-    map[privateProfile.id] = {
-      ...map[privateProfile.id],
-      ...privateProfile,
-    };
-  }
-}
+      if (!privateError && privateProfile?.id) {
+        map[privateProfile.id] = {
+          ...map[privateProfile.id],
+          ...privateProfile,
+        };
+      }
+    }
 
+    setProfilesById(map);
+  };
 setProfilesById(map);
   const loadPosts = async () => {
     // Fetch the complete row to support posts created by older app versions
